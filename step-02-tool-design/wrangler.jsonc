@@ -5,5 +5,15 @@
   // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
   "compatibility_date": "2026-12-02",
   // Publish at https://learn-mcp-step-02.<your-subdomain>.workers.dev
-  "workers_dev": true
+  "workers_dev": true,
+  // The notes live in Workers KV, so every copy of the Worker sees the same
+  // notes. This is the learn-mcp-step-02-notes namespace, created with
+  //   npx wrangler kv namespace create learn-mcp-step-02-notes
+  // Local dev and tests still use a local copy of KV, not this one.
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "510b24038717458daeccadcb8c31fa5a"
+    }
+  ]
 }

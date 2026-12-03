@@ -1,111 +1,348 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+// Every note is one KV entry under this prefix. Step 4 puts the user's ID in
+// the key so each user sees only their own notes.
+const KEY_PREFIX = "note:";
+// We create IDs in lower case, and KV keys are case-sensitive, so an ID the
+// model sends in upper case still finds its note.
+const noteKey = (id: string) => `${KEY_PREFIX}${id.toLowerCase()}`;
+
 // Schemas are fixed and hold no request data, so they are safe in module scope.
-const greetInput = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(100)
-    .describe("Name of the person to greet, 1 to 100 characters, e.g. 'Ayesha'."),
-});
+//
+// The SDK checks every call against the input schema before our code runs, and
+// returns a failure to the model as "Input validation error: ..." followed by
+// each field and its message. So each message below says what was wrong and
+// how to fix it, in words the model can act on.
 
-const greetOutput = z.object({
-  greeting: z.string().describe("The complete greeting."),
-});
+const TAGS = ["customer", "order", "product", "supplier", "general"] as const;
+const TAG_HELP = "What the note is about: 'customer', 'order', 'product', 'supplier' or 'general'.";
 
-const getTimeInput = z.object({
-  timezone: z
-    .string()
-    .trim()
-    .min(1)
-    .max(100)
+const tag = z.enum(TAGS, { error: `tag must be one of: ${TAGS.join(", ")}.` }).describe(TAG_HELP);
+
+const noteId = z
+  .uuid({
+    error:
+      "id must be a note ID: the UUID that list_notes or create_note returned. Call list_notes to find it.",
+  })
+  .describe("The note's ID, a UUID as returned by create_note or list_notes.");
+
+// One schema for a stored note: it checks what we read back from KV and is the
+// output schema the model sees.
+const note = z.object({
+  id: noteId,
+  title: z.string().describe("Short title of the note."),
+  body: z.string().describe("Full text of the note."),
+  tag,
+  createdAt: z.iso.datetime().describe("When the note was created, in ISO 8601 UTC."),
+});
+type Note = z.infer<typeof note>;
+
+// list_notes returns everything except the body, so a page of results stays small.
+const noteSummary = note.omit({ body: true });
+type NoteSummary = z.infer<typeof noteSummary>;
+
+// KV keeps a small metadata object beside each key, and list() returns it.
+// Storing the summary there lets list_notes answer with one KV call instead of
+// one read per note. The ID is already in the key, so it is not repeated.
+const noteMetadata = noteSummary.omit({ id: true });
+
+const LIMIT_ERROR = "limit must be a whole number from 1 to 50.";
+
+const listNotesInput = z.object({
+  limit: z
+    .number({ error: LIMIT_ERROR })
+    .int(LIMIT_ERROR)
+    .min(1, LIMIT_ERROR)
+    .max(50, LIMIT_ERROR)
+    .default(20)
+    .describe("How many notes to return in this page, 1 to 50. Defaults to 20."),
+  cursor: z
+    .string({ error: "cursor must be the nextCursor text from a previous list_notes call." })
+    .min(1, "cursor must not be empty. Leave it out to get the first page.")
+    .max(2000, "cursor is too long to be a nextCursor value. Leave it out to start again.")
     .optional()
     .describe(
-      "IANA time zone name, e.g. 'Asia/Karachi' or 'America/New_York'. Defaults to 'UTC'.",
+      "The nextCursor value from a previous list_notes call, to get the next page. Leave out for the first page.",
     ),
 });
 
-const getTimeOutput = z.object({
-  timezone: z.string().describe("Time zone used for localTime."),
-  localTime: z.string().describe("Current date and time in that time zone."),
-  utcTime: z.string().describe("The same moment in UTC, in ISO 8601 format."),
+const listNotesOutput = z.object({
+  notes: z.array(noteSummary).describe("The notes in this page, without their bodies."),
+  nextCursor: z
+    .string()
+    .nullable()
+    .describe("Pass this as cursor to get the next page, or null if this is the last page."),
 });
 
-// Both tools only return a value: they change nothing and call no outside service.
-const readOnly = {
-  readOnlyHint: true,
+type ListNotesInput = z.infer<typeof listNotesInput>;
+
+const getNoteInput = z.object({ id: noteId });
+
+const createNoteInput = z.object({
+  title: z
+    .string({ error: "title is required: a short heading for the note, as text." })
+    .trim()
+    .min(1, "title must not be empty.")
+    .max(100, "title must be 100 characters or fewer. Move the detail into body.")
+    .describe("Short title, 1 to 100 characters, e.g. 'Call back Ali Traders about late order'."),
+  body: z
+    .string({ error: "body is required: the full text of the note." })
+    .trim()
+    .min(1, "body must not be empty.")
+    .max(5000, "body must be 5,000 characters or fewer. Split a longer text into several notes.")
+    .describe("Full text of the note, 1 to 5,000 characters."),
+  tag: tag.default("general").describe(`${TAG_HELP} Defaults to 'general'.`),
+});
+
+type CreateNoteInput = z.infer<typeof createNoteInput>;
+
+const deleteNoteInput = z.object({ id: noteId });
+
+type NoteIdInput = z.infer<typeof deleteNoteInput>;
+
+const deleteNoteOutput = z.object({
+  id: noteId,
+  title: z.string().describe("Title of the note that was deleted."),
+});
+
+// Annotations tell the host what a tool can change, so it knows when to ask the
+// user first. None of these tools reaches beyond this server's own KV store.
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+const ADDS_DATA = {
+  readOnlyHint: false,
   destructiveHint: false,
+  idempotentHint: false, // each call saves another note
+  openWorldHint: false,
+};
+const DELETES_DATA = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: true, // deleting the same note again changes nothing more
   openWorldHint: false,
 };
 
-// The handler calls this for every request. A fresh server each time means one
-// caller's data can never leak into another caller's response.
-export function createServer(): McpServer {
+// ---- Errors the model can act on ------------------------------------------
+
+// A tool error is a normal result with isError set: the model reads the text
+// and can try something else. Throwing would end the call with no next step.
+function toolError(text: string) {
+  return { isError: true, content: [{ type: "text" as const, text }] };
+}
+
+function notFound(id: string) {
+  return toolError(`No note with ID ${id}. Use list_notes to find valid IDs.`);
+}
+
+// The SDK turns anything a handler throws into a tool error whose text is the
+// raw error message: internal details the model can't act on. So every
+// handler runs inside this. It logs the real error for us (see it live with
+// `npx wrangler tail`) and tells the model what to do next.
+//
+// Because the handler is passed through this function, TypeScript can no longer
+// work out its argument type from the input schema, so each handler below
+// names its type (ListNotesInput and so on).
+function recoverable<A, R>(tool: string, nextStep: string, handler: (args: A) => Promise<R>) {
+  return async (args: A) => {
+    try {
+      return await handler(args);
+    } catch (error) {
+      console.error(`${tool} failed`, error);
+      return toolError(
+        `${tool} could not finish because of a problem on the server, not in your request. ${nextStep}`,
+      );
+    }
+  };
+}
+
+const TRY_AGAIN =
+  "This is usually temporary: try the same call again in a few seconds. If it fails again, tell the user the notes service is having a problem.";
+
+// Reads one note and says which of three things happened. A note that exists
+// but no longer matches the schema is reported, not thrown, so the model can
+// still delete it.
+type ReadResult =
+  | { status: "found"; note: Note }
+  | { status: "missing" }
+  | { status: "unreadable" };
+
+async function readNote(notes: KVNamespace, id: string): Promise<ReadResult> {
+  const text = await notes.get(noteKey(id), "text");
+  if (text === null) return { status: "missing" };
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = undefined;
+  }
+  const result = note.safeParse(parsed);
+  if (!result.success) {
+    console.error(`Note ${id} does not match the note schema`, result.error);
+    return { status: "unreadable" };
+  }
+  return { status: "found", note: result.data };
+}
+
+// ---- The server -------------------------------------------------------------
+
+// The handler calls this for every request. The notes live in KV, passed in
+// from the Worker's NOTES binding, never in this server's memory.
+export function createServer(notes: KVNamespace): McpServer {
   const server = new McpServer({
     name: "learn-mcp-step-02",
     version: "1.0.0",
   });
 
   server.registerTool(
-    "greet",
+    "list_notes",
     {
-      title: "Greet someone",
+      title: "List notes",
       description:
-        "Returns a short, friendly English greeting for one named person. Does not send the greeting to anyone.",
-      inputSchema: greetInput,
-      outputSchema: greetOutput,
-      annotations: readOnly,
+        "Lists saved notes, a page at a time, with each note's ID, title, tag and creation time but not its text. Use it to browse notes or to find a note's ID from its title, then get_note to read one note in full. Notes come back in no particular order. Does not search inside note text. A note created in the last minute may not be listed yet.",
+      inputSchema: listNotesInput,
+      outputSchema: listNotesOutput,
+      annotations: READ_ONLY,
     },
-    async ({ name }) => {
-      const greeting = `Hello, ${name}! Nice to meet you.`;
+    recoverable("list_notes", TRY_AGAIN, async ({ limit, cursor }: ListNotesInput) => {
+      let page: KVNamespaceListResult<unknown>;
+      try {
+        page = await notes.list({ prefix: KEY_PREFIX, limit, cursor });
+      } catch (error) {
+        // Without a cursor, a failure here is the store's, so recoverable()
+        // reports it. With one, KV may have rejected the cursor itself, and we
+        // can't tell which, so we give the step that fixes both.
+        if (cursor === undefined) throw error;
+        console.error("list_notes failed with a cursor", error);
+        return toolError(
+          "Could not continue the list from that cursor: it may be invalid or expired. Call list_notes without a cursor to start again from the first page.",
+        );
+      }
+
+      // One unreadable entry should not hide the rest, so it is left out and
+      // named, and the model can still delete it by ID.
+      const summaries: NoteSummary[] = [];
+      const unreadable: string[] = [];
+      for (const key of page.keys) {
+        const id = key.name.slice(KEY_PREFIX.length);
+        const metadata = noteMetadata.safeParse(key.metadata);
+        if (metadata.success) summaries.push({ id, ...metadata.data });
+        else unreadable.push(id);
+      }
+      if (unreadable.length > 0) {
+        console.error("list_notes skipped entries with unreadable metadata", unreadable);
+      }
+      const nextCursor = page.list_complete ? null : page.cursor;
+
+      const lines = summaries.map(
+        (n) => `- ${n.title} [${n.tag}] (id: ${n.id}, created ${n.createdAt})`,
+      );
+      // KV can return a short or even empty page while more notes remain, so an
+      // empty page only means "no notes" when it is also the last page.
+      let text =
+        summaries.length > 0
+          ? `${summaries.length} note(s):\n${lines.join("\n")}`
+          : nextCursor
+            ? "No notes in this page."
+            : cursor === undefined
+              ? "No notes found."
+              : "No more notes. This was the last page.";
+      if (unreadable.length > 0) {
+        text += `\n${unreadable.length} note(s) could not be read and were left out. They can be removed with delete_note: ${unreadable.join(", ")}.`;
+      }
+      if (nextCursor) text += `\nMore notes exist: call list_notes with cursor "${nextCursor}".`;
+
       return {
-        content: [{ type: "text", text: greeting }],
-        structuredContent: { greeting },
+        content: [{ type: "text" as const, text }],
+        structuredContent: { notes: summaries, nextCursor },
       };
-    },
+    }),
   );
 
   server.registerTool(
-    "get_time",
+    "get_note",
     {
-      title: "Get current time",
+      title: "Read a note",
       description:
-        "Returns the current date and time in one IANA time zone, or in UTC if none is given. Does not convert past or future times.",
-      inputSchema: getTimeInput,
-      outputSchema: getTimeOutput,
-      annotations: readOnly,
+        "Returns one note in full (title, text, tag and creation time) by its ID. Use it when you have the note's ID; if you only know its title or topic, use list_notes first to find the ID.",
+      inputSchema: getNoteInput,
+      outputSchema: note,
+      annotations: READ_ONLY,
     },
-    async ({ timezone = "UTC" }) => {
-      const now = new Date();
-      let localTime: string;
-
-      try {
-        localTime = new Intl.DateTimeFormat("en-GB", {
-          dateStyle: "full",
-          timeStyle: "long",
-          timeZone: timezone,
-        }).format(now);
-      } catch (error) {
-        // Intl throws RangeError for an unknown time zone. Anything else is a bug.
-        if (!(error instanceof RangeError)) throw error;
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: `Unknown time zone "${timezone}". Use an IANA name such as "Asia/Karachi" or "America/New_York", or leave timezone out for UTC.`,
-            },
-          ],
-        };
+    recoverable("get_note", TRY_AGAIN, async ({ id }: NoteIdInput) => {
+      const read = await readNote(notes, id);
+      if (read.status === "missing") return notFound(id);
+      if (read.status === "unreadable") {
+        return toolError(
+          `Note ${id} exists but is stored in a form this server can't read, so it can't be shown. It can be removed with delete_note.`,
+        );
       }
 
+      const found = read.note;
       return {
-        content: [{ type: "text", text: `Current time in ${timezone}: ${localTime}` }],
-        structuredContent: { timezone, localTime, utcTime: now.toISOString() },
+        content: [{ type: "text" as const, text: `${found.title} [${found.tag}]\n\n${found.body}` }],
+        structuredContent: found,
       };
+    }),
+  );
+
+  server.registerTool(
+    "create_note",
+    {
+      title: "Create a note",
+      description:
+        "Saves a new note with a title, text and tag, and returns it with its new ID. Each call saves a separate note, so calling it twice saves two copies. It never changes an existing note.",
+      inputSchema: createNoteInput,
+      outputSchema: note,
+      annotations: ADDS_DATA,
     },
+    // Creating is not idempotent, so a blind retry could save the note twice.
+    recoverable(
+      "create_note",
+      "The note may or may not have been saved. Call list_notes and look for its title before trying again, so it isn't saved twice.",
+      async ({ title, body, tag }: CreateNoteInput) => {
+        const created: Note = {
+          id: crypto.randomUUID(),
+          title,
+          body,
+          tag,
+          createdAt: new Date().toISOString(),
+        };
+        await notes.put(noteKey(created.id), JSON.stringify(created), {
+          metadata: { title, tag, createdAt: created.createdAt },
+        });
+
+        return {
+          content: [{ type: "text" as const, text: `Created note "${title}" (id: ${created.id}).` }],
+          structuredContent: created,
+        };
+      },
+    ),
+  );
+
+  server.registerTool(
+    "delete_note",
+    {
+      title: "Delete a note",
+      description:
+        "Permanently deletes one note by its ID; a deleted note cannot be restored. Needs the exact ID: if you only know the note's title, use list_notes first to find it.",
+      inputSchema: deleteNoteInput,
+      outputSchema: deleteNoteOutput,
+      annotations: DELETES_DATA,
+    },
+    // Deleting is idempotent, so the same call can simply be tried again.
+    recoverable("delete_note", TRY_AGAIN, async ({ id }: NoteIdInput) => {
+      const read = await readNote(notes, id);
+      if (read.status === "missing") return notFound(id);
+
+      // An unreadable note can still be deleted: that is how it gets cleaned up.
+      const title = read.status === "found" ? read.note.title : "(unreadable note)";
+      await notes.delete(noteKey(id));
+      return {
+        content: [{ type: "text" as const, text: `Deleted note "${title}" (id: ${id}).` }],
+        structuredContent: { id, title },
+      };
+    }),
   );
 
   return server;
