@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-03",
+  "main": "src/index.ts",
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-03",
+  // Publish at https://learn-mcp-step-03.<your-subdomain>.workers.dev
+  "workers_dev": true,
+  // The notes live in Workers KV, so every copy of the Worker sees the same
+  // notes. This is the learn-mcp-step-03-notes namespace, created with
+  //   npx wrangler kv namespace create learn-mcp-step-03-notes
+  // It is step 3's own namespace, so step 2's notes are never touched.
+  // Local dev and tests still use a local copy of KV, not this one.
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "9e93eabc4996434abb584b7940b2d3ec"
+    }
+  ]
+}
