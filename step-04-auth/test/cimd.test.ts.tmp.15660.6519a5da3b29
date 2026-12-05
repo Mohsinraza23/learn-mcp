@@ -1,0 +1,150 @@
+import { env } from "cloudflare:workers";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fetchClientMetadataResource } from "../src/auth/cimd-fetch";
+import { Browser, pkce, RESOURCE } from "./helpers";
+
+// Client ID Metadata Documents: an app's client_id is an https URL, and Better
+// Auth's cimd() plugin fetches the JSON document there to learn the app's name
+// and redirect URIs. These tests replace the Worker's fetch() with a fake
+// "claude.ai", so each one controls exactly what that host answers. The
+// Worker runs in the same isolate as the tests, so the fake is what it calls.
+
+const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
+const ELSEWHERE = "https://attacker.example/client.json";
+
+// A fresh client_id per test, so the plugin's cache never carries over.
+const newClientId = () => `https://claude.ai/test-clients/${crypto.randomUUID()}.json`;
+
+function metadataDocument(clientId: string) {
+  return {
+    client_id: clientId,
+    client_name: "Claude (test)",
+    redirect_uris: [CALLBACK],
+    token_endpoint_auth_method: "none",
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+  };
+}
+
+type FakeHost = (url: string, init: RequestInit | undefined) => Response;
+
+// Replaces fetch() for claude.ai and attacker.example, and records each call.
+// Any other request would be a bug in the test, so it fails loudly.
+function fakeHosts(answer: FakeHost) {
+  const calls: { url: string; init: RequestInit | undefined }[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    calls.push({ url, init });
+    if (url.startsWith("https://claude.ai/") || url.startsWith("https://attacker.example/")) return answer(url, init);
+    throw new Error(`Unexpected fetch in a test: ${url}`);
+  });
+  return calls;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+// Starts an authorization with this client_id, as Claude would, and reports
+// where Better Auth sent the browser: to our sign-in page if it accepted the
+// app, anywhere else if it didn't.
+async function authorize(clientId: string) {
+  const { challenge } = await pkce();
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: CALLBACK,
+    scope: "openid profile email offline_access",
+    state: "test",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    resource: RESOURCE,
+  });
+  const response = await new Browser().call(`/api/auth/oauth2/authorize?${query}`);
+  const target: string = response.location ?? response.data?.url ?? "";
+  return { ...response, acceptedApp: new URL(target, "http://x").pathname === "/sign-in" };
+}
+
+async function storedClientCount(clientId: string): Promise<number> {
+  const row = await env.AUTH_DB.prepare('SELECT COUNT(*) AS n FROM "oauthClient" WHERE "clientId" = ?1')
+    .bind(clientId)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+describe("our CIMD fetcher", () => {
+  it("never follows redirects, even if asked to", async () => {
+    const seen: RequestInit[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+      seen.push(init ?? {});
+      return new Response("{}");
+    });
+    await fetchClientMetadataResource("https://claude.ai/x.json", { redirect: "follow", headers: { a: "b" } });
+    expect(seen[0]?.redirect).toBe("manual");
+    // Everything else the plugin passes (headers, the timeout signal) is kept.
+    expect(new Headers(seen[0]?.headers).get("a")).toBe("b");
+  });
+});
+
+describe("Client ID Metadata Documents, through the real Worker", () => {
+  it("accepts an app whose document is served directly", async () => {
+    const clientId = newClientId();
+    fakeHosts((url) => Response.json(metadataDocument(url)));
+    const result = await authorize(clientId);
+    expect(result.acceptedApp).toBe(true);
+    expect(await storedClientCount(clientId)).toBe(1);
+  });
+
+  it.each([301, 302, 303, 307, 308])("refuses a document that answers with a %i redirect", async (status) => {
+    const clientId = newClientId();
+    const calls = fakeHosts((url) =>
+      url === clientId
+        ? new Response(null, { status, headers: { Location: ELSEWHERE } })
+        : // If the redirect were followed, this valid-looking document would be used.
+          Response.json(metadataDocument(clientId)),
+    );
+
+    const result = await authorize(clientId);
+
+    // Fetched once, without following the redirect, and the other host never.
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(clientId);
+    expect(calls[0]?.init?.redirect).toBe("manual");
+    expect(calls.some((c) => c.url === ELSEWHERE)).toBe(false);
+    // So the app is refused, and nothing is stored for it.
+    expect(result.acceptedApp).toBe(false);
+    expect(await storedClientCount(clientId)).toBe(0);
+  });
+
+  it("lets a 304 Not Modified through when revalidating a cached document", async () => {
+    const clientId = newClientId();
+    const etag = '"v1"';
+    const calls = fakeHosts((url, init) => {
+      const ifNoneMatch = new Headers(init?.headers).get("If-None-Match");
+      if (ifNoneMatch === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
+      // no-cache: keep the document, but check it is still current before
+      // each use, so the second authorization below revalidates it.
+      return Response.json(metadataDocument(url), { headers: { ETag: etag, "Cache-Control": "no-cache" } });
+    });
+
+    expect((await authorize(clientId)).acceptedApp).toBe(true);
+    // The plugin fetches one document at most once a second.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const second = await authorize(clientId);
+
+    expect(calls).toHaveLength(2);
+    expect(new Headers(calls[1]?.init?.headers).get("If-None-Match")).toBe(etag);
+    expect(calls[1]?.init?.redirect).toBe("manual");
+    // The 304 was accepted: the cached document was used and the app let in.
+    expect(second.acceptedApp).toBe(true);
+    expect(await storedClientCount(clientId)).toBe(1);
+  });
+
+  it("never fetches a document from a host that isn't on the allowlist", async () => {
+    const calls = fakeHosts((url) => Response.json(metadataDocument(url)));
+    const result = await authorize(ELSEWHERE);
+    expect(calls).toHaveLength(0);
+    expect(result.acceptedApp).toBe(false);
+    expect(await storedClientCount(ELSEWHERE)).toBe(0);
+  });
+});

@@ -1,0 +1,5 @@
+# Copy this file to .dev.vars (git-ignored) for npm run dev.
+# Generate the secret with:
+#   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-value
+BETTER_AUTH_URL=http://localhost:8787
