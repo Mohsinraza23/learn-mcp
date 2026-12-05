@@ -1,0 +1,9 @@
+# Copy this file to .dev.vars (git-ignored) for npm run dev.
+# Generate the secret with:
+#   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-value
+BETTER_AUTH_URL=http://localhost:8787
+# The Worker's connection to Neon for npm run dev: the DEV branch's POOLED
+# connection string (Neon console > Connect > choose the dev branch > turn
+# Connection pooling ON; the host contains -pooler). Never the step-05 branch.
+DATABASE_URL=postgresql://<user>:<password>@<endpoint>-pooler.<region>.aws.neon.tech/<database>?sslmode=require

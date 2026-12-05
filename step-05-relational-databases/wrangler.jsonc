@@ -1,0 +1,47 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-05",
+  "main": "src/index.ts",
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-05",
+  // Publish at https://learn-mcp-step-05.<your-subdomain>.workers.dev
+  "workers_dev": true,
+  // No preview URLs. Each one would run this Worker with the same secrets and
+  // database at a second public address, outside BETTER_AUTH_URL.
+  "preview_urls": false,
+  // One copy of Zod in the bundle. The MCP SDK imports "zod/v4" while Better
+  // Auth and our code import "zod". In Zod 4 both are the same code, but the
+  // bundler would load them as two separate modules, and schemas from one
+  // break inside the other (the Worker fails at startup with "ZodLazy is not
+  // a constructor"). This points "zod/v4" at "zod" so there is only one.
+  "alias": {
+    "zod/v4": "zod"
+  },
+  // No KV binding any more: the notes from steps 2 to 4 are gone, and business
+  // data lives in Neon Postgres. The Worker reaches Neon through the
+  // DATABASE_URL secret (.dev.vars locally, `npx wrangler secret put
+  // DATABASE_URL` when deployed). Step 6 replaces it with Hyperdrive.
+  //
+  // Better Auth keeps users, sessions, companies and OAuth clients in D1, and
+  // nothing else. This is the learn-mcp-step-05-auth database, created with
+  //   npx wrangler d1 create learn-mcp-step-05-auth
+  // Its migrations live in ./migrations (D1 only; Neon's are in db/migrations)
+  // and are applied with
+  //   npx wrangler d1 migrations apply learn-mcp-step-05-auth --local
+  //   npx wrangler d1 migrations apply learn-mcp-step-05-auth --remote
+  // The deployed Worker's own origin, which Better Auth uses as its issuer and
+  // to build the /mcp resource URL. Not a secret. .dev.vars overrides it with
+  // http://localhost:8787 for npm run dev. BETTER_AUTH_SECRET is a secret:
+  // .dev.vars locally, `npx wrangler secret put BETTER_AUTH_SECRET` when deployed.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-05.mr934586.workers.dev"
+  },
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-05-auth",
+      "database_id": "62bc2e41-cbe7-4987-b0ba-61c125f7003a",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

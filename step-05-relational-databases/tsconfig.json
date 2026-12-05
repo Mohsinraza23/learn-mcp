@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["./worker-configuration.d.ts", "node"],
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    // The scripts in scripts/ run directly in Node, which needs the .ts in
+    // their imports. Safe here because tsc never emits files (noEmit).
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true
+  },
+  // The two test files that run in Node (the test database setup) are checked
+  // here, with Node's types; test/tsconfig.json checks the rest of test/.
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "test/global-setup.ts", "test/test-database.ts"]
+}
