@@ -1,0 +1,266 @@
+import { env } from "cloudflare:workers";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { neonDatabase, newClient } from "../src/db";
+import { COMPARISONS, QUESTIONS, SUMMARY_GROUPS } from "../src/sales/schema";
+import { connectNewUser, mcpRequest } from "./helpers";
+import { ownerRows } from "./owner";
+import { copyCompanyData, deleteCompanyData } from "./seed";
+
+// The data matrix (book lesson 19.12): act as ONE company, through the same
+// role and the same code the Worker uses, against every table and every tool,
+// and check that only that company's rows ever come back.
+//
+// Company A is a signed-up user whose company holds a copy of Harbor Street
+// Supplies; company B holds a copy of Cedar Lane Grocers. Each has names no
+// other company uses (the markers below), so a leak shows up as text.
+//
+// Every check has a positive control: A must see ITS OWN rows. Without one, a
+// query that sees nothing at all (no company set, a broken connection) would
+// pass a "no B rows" check just as well as a correct one.
+//
+// What the matrix catches and what it can't is in NOTES.md ("Which check
+// catches which bug").
+
+const A_MARKERS = ["HS-1009", "Bilal Ahmed", "Stapler"];
+const B_MARKERS = ["Usman Tariq", "Hina Raza", "hina.raza@example.com", "Zainab Ali", "Basmati rice", "Cooking oil", "CL-50"];
+const B_EMAIL = "hina.raza@example.com";
+const B_PRODUCT = "Basmati rice 5kg";
+const A_EMAIL = "bilal.ahmed@example.com";
+const A_PRODUCT = "Stapler";
+
+type ToolResult = { isError?: boolean; content: { type: string; text: string }[]; structuredContent?: Record<string, unknown> };
+
+let token: string;
+let orgA: string;
+const orgB = `matrix-b-${crypto.randomUUID()}`;
+
+beforeAll(async () => {
+  const a = await connectNewUser();
+  [token, orgA] = [a.accessToken, a.orgId];
+  await copyCompanyData("demo-harbor-supply", orgA);
+  await copyCompanyData("demo-cedar-grocers", orgB);
+}, 120_000);
+
+afterAll(async () => {
+  for (const orgId of [orgA, orgB]) if (orgId) await deleteCompanyData(orgId);
+}, 60_000);
+
+function expectNoB(text: string, where: string): void {
+  for (const marker of B_MARKERS) expect(text, `${where} showed company B's "${marker}"`).not.toContain(marker);
+}
+
+// ---- Tables -------------------------------------------------------------------
+
+// Every table with an org_id column, from the catalog, so a table added later
+// joins the matrix by itself.
+async function businessTables(): Promise<string[]> {
+  const rows = await ownerRows<{ name: string }>(`
+    SELECT format('%I.%I', n.nspname, c.relname) AS name
+    FROM pg_class AS c
+    JOIN pg_namespace AS n ON n.oid = c.relnamespace
+    JOIN pg_attribute AS a ON a.attrelid = c.oid AND a.attname = 'org_id' AND NOT a.attisdropped
+    WHERE n.nspname IN ('public', 'staging') AND c.relkind IN ('r', 'p')
+    ORDER BY 1`);
+  return rows.map((r) => r.name);
+}
+
+describe("data matrix: tables, as the connector role", () => {
+  const database = () => neonDatabase(env.HYPERDRIVE.connectionString);
+
+  it("covers every business table", async () => {
+    expect(await businessTables()).toHaveLength(10);
+  });
+
+  it("acting as one company, every table returns that company's rows, and only those", async () => {
+    for (const table of await businessTables()) {
+      for (const orgId of [orgA, orgB]) {
+        const seen = await database().forTenant({ orgId }, (query) =>
+          query<{ org_id: string; rows: number }>(`SELECT org_id, count(*)::int AS rows FROM ${table} GROUP BY org_id`),
+        );
+        // Positive control first: the company sees its own copy.
+        expect(seen, `${table} as ${orgId}`).toEqual([{ org_id: orgId, rows: expect.any(Number) }]);
+        expect(seen[0]?.rows, `${table} as ${orgId}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("with no company set, every table returns nothing (row-level security fails closed)", async () => {
+    // The connector's own connection, in a transaction that never calls
+    // set_config: what a query outside forTenant() would see.
+    const client = newClient(env.HYPERDRIVE.connectionString, "the no-company check");
+    await client.connect();
+    try {
+      await client.query("BEGIN READ ONLY");
+      for (const table of await businessTables()) {
+        const { rows } = await client.query<{ rows: number }>(`SELECT count(*)::int AS rows FROM ${table}`);
+        expect(rows[0]?.rows, table).toBe(0);
+      }
+    } finally {
+      await client.query("ROLLBACK").catch(() => {});
+      await client.end();
+    }
+  });
+
+  it("the connector may insert into sales and sale_lines only (each one is tried below)", async () => {
+    const rows = await ownerRows<{ name: string }>(`
+      SELECT format('%I.%I', n.nspname, c.relname) AS name
+      FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
+      WHERE n.nspname IN ('public', 'staging') AND c.relkind IN ('r', 'p')
+        AND has_table_privilege('stockroom_app', c.oid, 'INSERT')
+      ORDER BY 1`);
+    expect(rows.map((r) => r.name)).toEqual(["public.sale_lines", "public.sales"]);
+  });
+
+  // Acting as A, try to write a row that belongs to B. WITH CHECK must refuse
+  // it. The keys are B's real ones, so the foreign keys (which row-level
+  // security doesn't apply to) are satisfied and only the policy can stop it.
+  // If the insert ever succeeds, the transaction is still rolled back.
+  const WRITES_AS_A = {
+    sales: async (bRefs: BRefs) => ({
+      sql: "INSERT INTO sales (org_id, order_ref, sale_date, customer_id) VALUES ($1, 'MATRIX-1', '2026-01-01', $2)",
+      values: [orgB, bRefs.customer_id],
+    }),
+    sale_lines: async (bRefs: BRefs) => ({
+      sql: "INSERT INTO sale_lines (org_id, sale_id, line_no, product_id, quantity, unit_price) VALUES ($1, $2, 999, $3, 1, 1.00)",
+      values: [orgB, bRefs.sale_id, bRefs.product_id],
+    }),
+  };
+  type BRefs = { customer_id: number; sale_id: number; product_id: number };
+
+  for (const [table, write] of Object.entries(WRITES_AS_A)) {
+    it(`acting as A, a row for B can't be written into ${table}`, async () => {
+      const [bRefs] = await ownerRows<BRefs>(
+        `SELECT (SELECT min(customer_id) FROM customers WHERE org_id = $1) AS customer_id,
+                (SELECT min(sale_id) FROM sales WHERE org_id = $1) AS sale_id,
+                (SELECT min(product_id) FROM products WHERE org_id = $1) AS product_id`,
+        [orgB],
+      );
+      const { sql, values } = await write(bRefs as BRefs);
+      const attempt = database().forTenant(
+        { orgId: orgA },
+        async (query) => {
+          await query(sql, values);
+          throw new Error(`LEAK: the ${table} row for B was accepted`);
+        },
+        { write: true },
+      );
+      await expect(attempt).rejects.toThrow(/row-level security policy/);
+    });
+  }
+});
+
+// ---- Tools --------------------------------------------------------------------
+
+async function call(name: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
+  const response = await mcpRequest(token, "tools/call", { name, arguments: args });
+  expect(response.status).toBe(200);
+  const message = (await response.json()) as { result?: ToolResult; error?: { message: string } };
+  expect(message.error).toBeUndefined();
+  return message.result as ToolResult;
+}
+
+async function ok(name: string, args: Record<string, unknown> = {}): Promise<string> {
+  const result = await call(name, args);
+  expect(result.isError, `${name}: ${result.content[0]?.text}`).toBeFalsy();
+  return JSON.stringify(result);
+}
+
+describe("data matrix: every tool, through /mcp as company A", () => {
+  it("lists exactly the tools this matrix covers", async () => {
+    const response = await mcpRequest(token, "tools/list");
+    const { result } = (await response.json()) as { result: { tools: { name: string }[] } };
+    // list_company_members reads D1, not Neon; its company check is in auth.test.ts.
+    expect(result.tools.map((t) => t.name).sort()).toEqual([
+      "answer_business_question",
+      "compare_designs",
+      "create_order",
+      "describe_schema",
+      "get_sales_summary",
+      "list_company_members",
+      "list_orders",
+    ]);
+  });
+
+  it("describe_schema counts A's rows only", async () => {
+    const result = await call("describe_schema");
+    expectNoB(JSON.stringify(result), "describe_schema");
+    const tables = (result.structuredContent as { tables: { name: string; rows_for_your_company: number }[] }).tables;
+    expect(tables.find((t) => t.name === "sales")?.rows_for_your_company).toBe(9);
+  });
+
+  for (const question of Object.keys(QUESTIONS)) {
+    it(`answer_business_question ${question}`, async () => {
+      expectNoB(await ok("answer_business_question", { question, limit: 50 }), question);
+    });
+  }
+
+  it("answer_business_question shows A's own rows (positive control)", async () => {
+    const seen =
+      (await ok("answer_business_question", { question: "largest_orders", limit: 50 })) +
+      (await ok("answer_business_question", { question: "top_products", limit: 50 }));
+    for (const marker of A_MARKERS) expect(seen).toContain(marker);
+  });
+
+  for (const question of Object.keys(COMPARISONS)) {
+    it(`compare_designs ${question}`, async () => {
+      expectNoB(await ok("compare_designs", { question }), question);
+    });
+  }
+
+  it("list_orders pages through A's nine orders and nothing else", async () => {
+    const refs: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const result: ToolResult = await call("list_orders", { limit: 4, ...(cursor ? { cursor } : {}) });
+      expect(result.isError, result.content[0]?.text).toBeFalsy();
+      expectNoB(JSON.stringify(result), "list_orders");
+      const page = result.structuredContent as { orders: { order_ref: string }[]; nextCursor: string | null };
+      refs.push(...page.orders.map((o) => o.order_ref));
+      cursor = page.nextCursor;
+    } while (cursor && refs.length < 50);
+    // Positive control: A's own orders come back, all of them.
+    expect(refs).toHaveLength(9);
+    expect(refs).toContain("HS-1009");
+  });
+
+  it("list_orders filtered by B's customer or product finds nothing", async () => {
+    for (const args of [{ customer: "Hina" }, { customer: B_EMAIL }, { product: "Basmati" }]) {
+      const result = await call("list_orders", args);
+      expect((result.structuredContent as { orders: unknown[] }).orders, JSON.stringify(args)).toEqual([]);
+    }
+  });
+
+  for (const group_by of Object.keys(SUMMARY_GROUPS)) {
+    it(`get_sales_summary by ${group_by}`, async () => {
+      const seen = await ok("get_sales_summary", { group_by, limit: 50 });
+      expectNoB(seen, `get_sales_summary ${group_by}`);
+      expect(seen).toContain('"orders":9');
+    });
+  }
+
+  it("create_order: B's customer reads exactly like a customer that doesn't exist", async () => {
+    const order = (email: string) => ({ order_ref: `MX-${crypto.randomUUID().slice(0, 8)}`, customer_email: email, lines: [{ product: A_PRODUCT, quantity: 1 }] });
+    const theirs = await call("create_order", order(B_EMAIL));
+    const nobody = await call("create_order", order("nobody@example.com"));
+    expect(theirs.isError).toBe(true);
+    expect(theirs.content[0]?.text.replace(B_EMAIL, "<email>")).toBe(nobody.content[0]?.text.replace("nobody@example.com", "<email>"));
+  });
+
+  it("create_order: B's product reads exactly like a product that doesn't exist, and lists only A's catalog", async () => {
+    const order = (product: string) => ({ order_ref: `MX-${crypto.randomUUID().slice(0, 8)}`, customer_email: A_EMAIL, lines: [{ product, quantity: 1 }] });
+    const theirs = await call("create_order", order(B_PRODUCT));
+    const nothing = await call("create_order", order("No such thing"));
+    expect(theirs.isError).toBe(true);
+    const text = theirs.content[0]?.text ?? "";
+    expect(text.replace(B_PRODUCT, "<product>")).toBe(nothing.content[0]?.text.replace("No such thing", "<product>"));
+    expectNoB(text.replace(B_PRODUCT, ""), "create_order's catalog list");
+    expect(text).toContain("Stapler");
+  });
+
+  it("create_order writes A's order as A, and A sees it", async () => {
+    const ref = `MX-${crypto.randomUUID().slice(0, 8)}`;
+    await ok("create_order", { order_ref: ref, customer_email: A_EMAIL, lines: [{ product: A_PRODUCT, quantity: 2 }] });
+    const saved = await ownerRows<{ org_id: string }>("SELECT org_id FROM sales WHERE order_ref = $1", [ref]);
+    expect(saved).toEqual([{ org_id: orgA }]);
+  });
+});
