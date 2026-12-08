@@ -1,0 +1,43 @@
+import { McpServer } from "@modelcontextprotocol/server";
+import { registerPolicyTools } from "./policies/tools";
+import { registerSalesTools } from "./sales/tools";
+import { registerSkills } from "./skills";
+import { registerCompanyTools, type ToolDeps } from "./tools";
+import { registerWidgetResources } from "./widgets/resources";
+
+// The handler calls this for every request, with:
+// - tenant: the request's tenant context (src/tenant.ts). The company the user
+//   chose when they connected, the user, their current role, the company's
+//   tier and the request ID. index.ts resolves it once from the verified
+//   token and the membership table before this runs, and every handler
+//   registered here gets this same one. None of them ever takes a user or
+//   company as input. The only resources are the three widgets (step 9),
+//   which are the same HTML for everyone and read no data, and the skill
+//   files (step 10, src/skills/), which are per company; there are no prompts.
+// - listMembers: reads a page of a company's members (from D1), for the admin tool.
+// - database: Neon Postgres, the business database, through the tenant router.
+// - settings and directory: the company tools' settings store (Neon plus a KV
+//   cache) and memberships and invitations (Better Auth's adapter).
+// - embedder: bge-m3 through the AI binding, for the search tools (step 8).
+//
+// The notes tools, resources and prompt from steps 2 to 4 are gone: step 5
+// replaces the notes with sales data in Neon.
+export function createServer(deps: ToolDeps): McpServer {
+  const server = new McpServer({
+    name: "learn-mcp-step-10",
+    version: "1.0.0",
+  });
+
+  registerSalesTools(server, deps);
+  registerPolicyTools(server, deps);
+  registerCompanyTools(server, deps);
+  // The MCP Apps widgets (step 9): the ui:// screens that list_orders,
+  // get_sales_summary and open_order_form name in their _meta.ui.
+  registerWidgetResources(server);
+  // Skills over MCP (step 10): the shared monthly-sales-review skill for
+  // everyone, plus the company-playbook skill built from the caller's own
+  // company's playbook. Both are picked from deps.tenant, never from input.
+  registerSkills(server, deps.tenant, deps.playbooks);
+
+  return server;
+}
