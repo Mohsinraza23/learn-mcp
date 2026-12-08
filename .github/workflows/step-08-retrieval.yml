@@ -1,0 +1,68 @@
+# Step 8: the retrieval question sets, on every push and pull request that
+# changes step 8. Book lesson 19.16: a fixed question set that fails the build
+# before a user sees a wrong citation.
+#
+# It needs no secrets and no Cloudflare or Neon account: a throwaway Postgres
+# with pgvector runs beside the job, the eval script applies the migrations to
+# it, loads the demo companies' policies with the deterministic test embedder,
+# and asks every question in evals/ as its company, with the connector role's
+# rights and the company set for row-level security. It fails if
+# found-in-the-top-three, found-first or correct abstentions drop below the
+# pass marks evals/ records for test-hash-v1.
+#
+# bge-m3's own numbers are measured on step-08-dev with
+# `npm run eval:retrieval -- --target dev` (NOTES.md), not here: CI never
+# calls Workers AI.
+#
+# GitHub only runs workflows from .github/workflows at the repository root,
+# so it lives here and limits itself to step 8 with `paths`.
+name: step-08 retrieval eval
+
+on:
+  push:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-retrieval.yml"
+  pull_request:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-retrieval.yml"
+  workflow_dispatch:
+
+# Read the code, nothing else.
+permissions:
+  contents: read
+
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: step-08-semantic-search-pgvector
+    services:
+      postgres:
+        # Postgres 17 with pgvector, as on Neon. Exists only for this job.
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Node 24 runs the TypeScript scripts directly.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-08-semantic-search-pgvector/package-lock.json
+      - run: npm ci
+      - name: Retrieval eval (test embedder)
+        run: npm run eval:retrieval -- --target ci --codes
+        env:
+          CI_DATABASE_URL: postgresql://postgres:ci-only-not-a-secret@localhost:5432/postgres?sslmode=disable

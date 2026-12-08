@@ -1,0 +1,103 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-08",
+	"main": "src/index.ts",
+	// No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+	// 2026-12-06, not the step's UTC creation date (2026-12-07): the workerd
+	// pinned with wrangler 4.170.0 supports dates up to 2026-12-06 and refuses
+	// to start tests with a later one. Move it forward when wrangler is upgraded.
+	"compatibility_date": "2026-12-06",
+	// Publish at https://learn-mcp-step-08.<your-subdomain>.workers.dev
+	"workers_dev": true,
+	// No preview URLs. Each one would run this Worker with the same secrets and
+	// database at a second public address, outside BETTER_AUTH_URL.
+	"preview_urls": false,
+	// One copy of Zod in the bundle. The MCP SDK imports "zod/v4" while Better
+	// Auth and our code import "zod". In Zod 4 both are the same code, but the
+	// bundler would load them as two separate modules, and schemas from one
+	// break inside the other (the Worker fails at startup with "ZodLazy is not
+	// a constructor"). This points "zod/v4" at "zod" so there is only one.
+	"alias": {
+		"zod/v4": "zod"
+	},
+	// Business data lives in Neon Postgres, and the Worker reaches it only
+	// through Hyperdrive, which keeps warm, pooled connections to the database
+	// near the Worker. It holds no connection string of its own.
+	//
+	// Deployed: the Hyperdrive config learn-mcp-step-08-db points at the step-08
+	// branch as the least-privilege role stockroom_app (migration 0005), with
+	// query caching OFF (see NOTES.md, "What pooling changes"). Make it with
+	//   npx wrangler hyperdrive create learn-mcp-step-08-db --connection-string="<step-08 stockroom_app direct string>" --caching-disabled
+	// The id below is the one that command printed. After a password rotation,
+	// update the config's password with `npx wrangler hyperdrive update`.
+	//
+	// Locally (npm run dev, npm test): no Hyperdrive. Wrangler connects
+	// straight to the step-08-dev branch with the string in the git-ignored
+	// .env, under CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
+	// Never put a localConnectionString here: it would hold a password.
+	//
+	// TENANT_DB_ENTERPRISE: the enterprise tier's own database (TENANCY.md,
+	// section 2; src/tenant-databases.ts). On the free plan it is a second
+	// database, stockroom_enterprise, on the same branch; in production it
+	// should be the database of the company's own Neon project. Its own
+	// Hyperdrive config, also caching OFF and also as stockroom_app:
+	//   npx wrangler hyperdrive create learn-mcp-step-08-enterprise-db --connection-string="<step-08 stockroom_app direct string, database stockroom_enterprise>" --caching-disabled
+	// Locally, Wrangler reads
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_TENANT_DB_ENTERPRISE from .env.
+	//
+	// Both ids were checked with `wrangler hyperdrive get`: step-08 branch,
+	// stockroom_app, caching disabled. Never reuse step-07's ids: that would
+	// point this Worker at the step-07 branch being graded.
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "53001f2343a64464a2d5af0f82037a53"
+		},
+		{
+			"binding": "TENANT_DB_ENTERPRISE",
+			"id": "660c9f2f8ef647b88a8952cc38e93473"
+		}
+	],
+	//
+	// Better Auth keeps users, sessions, companies and OAuth clients in D1, and
+	// nothing else. This is the learn-mcp-step-08-auth database, created with
+	//   npx wrangler d1 create learn-mcp-step-08-auth
+	// Its migrations live in ./migrations (D1 only; Neon's are in db/migrations)
+	// and are applied with
+	//   npx wrangler d1 migrations apply learn-mcp-step-08-auth --local
+	//   npx wrangler d1 migrations apply learn-mcp-step-08-auth --remote
+	// The deployed Worker's own origin, which Better Auth uses as its issuer and
+	// to build the /mcp resource URL. Not a secret. .dev.vars overrides it with
+	// http://localhost:8787 for npm run dev. BETTER_AUTH_SECRET is a secret:
+	// .dev.vars locally, `npx wrangler secret put BETTER_AUTH_SECRET` when deployed.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-08.mr934586.workers.dev"
+	},
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-08-auth",
+			"database_id": "b15592c9-a978-4bcf-9cab-8fa854a7072b",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Workers AI, for embeddings: env.AI.run("@cf/baai/bge-m3", { text: [...] })
+	// in src/embeddings.ts. No key or secret: the binding is the permission.
+	// Always remote, even in `npm run dev` (it runs on Cloudflare and counts
+	// against the free daily allowance). `npm test` turns remote bindings off
+	// and uses the test embedder instead (vitest.config.ts).
+	"ai": {
+		"binding": "AI"
+	},
+	// A cache of each company's settings (src/settings.ts), in front of the
+	// company_settings table in Neon, which stays the source of truth. Every key
+	// is built with tenantKey(), so it starts with org:<orgId>:. Created with
+	//   npx wrangler kv namespace create learn-mcp-step-08-settings --binding SETTINGS
+	// npm run dev and npm test use a local copy, never this one.
+	"kv_namespaces": [
+		{
+			"binding": "SETTINGS",
+			"id": "75c1db22084e4a51aa2acf0aa3a7441e"
+		}
+	]
+}

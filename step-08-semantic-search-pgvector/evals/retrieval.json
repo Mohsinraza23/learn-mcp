@@ -1,0 +1,21 @@
+{
+  "about": "The policy question set (book lesson 19.16). Twelve questions, six per demo company: five the policies answer, each with the rule that answers it (document and the line a person sees in policies/<set>/<document>.md), and one off-topic question that must abstain. Questions are in a user's own words, not the policy's. npm run eval:retrieval asks each one as its company and fails if found-in-the-top-three or correct abstentions drops below the pass mark for the model in use.",
+  "pass": {
+    "@cf/baai/bge-m3": { "found_top3": 10, "abstained": 2 },
+    "test-hash-v1": { "found_top3": 5, "abstained": 2 }
+  },
+  "questions": [
+    { "company": "demo-harbor-supply", "question": "Can I give a regular customer 12% off without asking anyone?", "expect": [{ "document": "discounts", "line": 4 }, { "document": "discounts", "line": 5 }] },
+    { "company": "demo-harbor-supply", "question": "What's the biggest discount a first-time buyer can get?", "expect": [{ "document": "discounts", "line": 7 }] },
+    { "company": "demo-harbor-supply", "question": "A school wants to buy boxes of paper. Do they get a deal?", "expect": [{ "document": "discounts", "line": 8 }] },
+    { "company": "demo-harbor-supply", "question": "The customer opened the stapler and it's broken. Can they send it back?", "expect": [{ "document": "returns", "line": 5 }] },
+    { "company": "demo-harbor-supply", "question": "How long do approved business clients have to settle an invoice?", "expect": [{ "document": "credit-terms", "line": 5 }] },
+    { "company": "demo-harbor-supply", "question": "What time does the office close on Fridays?", "expect": "abstain" },
+    { "company": "demo-cedar-grocers", "question": "Am I allowed to give 7% off on an order?", "expect": [{ "document": "discounts", "line": 5 }] },
+    { "company": "demo-cedar-grocers", "question": "Does a brand-new customer get anything off their first order?", "expect": [{ "document": "discounts", "line": 7 }] },
+    { "company": "demo-cedar-grocers", "question": "A bottle of oil arrived leaking. What happens now?", "expect": [{ "document": "returns", "line": 6 }] },
+    { "company": "demo-cedar-grocers", "question": "Can a customer bring back an opened packet of lentils because they changed their mind?", "expect": [{ "document": "returns", "line": 5 }] },
+    { "company": "demo-cedar-grocers", "question": "What's the most a shop can owe us at any one time?", "expect": [{ "document": "credit-terms", "line": 6 }] },
+    { "company": "demo-cedar-grocers", "question": "How do I reset my email password?", "expect": "abstain" }
+  ]
+}
