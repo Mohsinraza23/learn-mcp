@@ -1,0 +1,95 @@
+import { DatabaseTimeoutError, describeError } from "./db";
+import type { TenantContext } from "./tenant";
+
+// ---- Errors the model can act on ------------------------------------------
+
+// A tool error is a normal result with isError set: the model reads the text
+// and can try something else. Throwing would end the call with no next step.
+export function toolError(text: string) {
+  return { isError: true, content: [{ type: "text" as const, text }] };
+}
+
+// ---- One log line per tool call ---------------------------------------------
+
+// Who a log line is about: the request's company, user and request ID, taken
+// from the tenant context. Never the token.
+export type CallLogContext = Pick<TenantContext, "requestId" | "orgId" | "userId">;
+
+// ok: the tool answered. refused: it returned a tool error the model can act
+// on (a bad cursor, a 403, an unknown customer). failed: it threw, and the
+// model got the "problem on the server" message.
+export type CallOutcome = "ok" | "refused" | "failed";
+
+// The one structured line each tool call writes (book lesson 18.12, rule 6).
+// It names the request, company, user, tool, outcome and duration. It never
+// holds the tool's inputs or results, rows, SQL, connection strings or the
+// token: logs are read by people outside the company (19.10). A failure adds
+// only describeError's fields: the kind of error, never its text.
+export interface ToolCallLog {
+  event: "tool_call";
+  requestId: string;
+  orgId: string;
+  userId: string;
+  tool: string;
+  outcome: CallOutcome;
+  durationMs: number;
+  error?: Record<string, string>;
+}
+
+function logToolCall(line: ToolCallLog): void {
+  // A failure goes to the error level, so it stands out in `npx wrangler tail`.
+  if (line.outcome === "failed") console.error(line);
+  else console.log(line);
+}
+
+const isToolError = (result: unknown): boolean =>
+  typeof result === "object" && result !== null && (result as { isError?: unknown }).isError === true;
+
+// The SDK turns anything a handler throws into a tool error whose text is the
+// raw error message: internal details the model can't act on. So every
+// handler runs inside this. It writes the call's log line, and on a failure
+// tells the model what to do next.
+//
+// Because the handler is passed through this function, TypeScript can no longer
+// work out its argument type from the input schema, so each handler names its
+// type (ListMembersInput and so on).
+//
+// A call the SDK refuses before the handler runs (input that fails the
+// schema) never reaches here, so it writes no line (see TENANCY.md, section 4).
+export function recoverable<A, R>(call: CallLogContext, tool: string, nextStep: string, handler: (args: A) => Promise<R>) {
+  return async (args: A) => {
+    const started = Date.now();
+    const line = (outcome: CallOutcome, error?: Record<string, string>): ToolCallLog => ({
+      event: "tool_call",
+      requestId: call.requestId,
+      orgId: call.orgId,
+      userId: call.userId,
+      tool,
+      outcome,
+      durationMs: Date.now() - started,
+      ...(error ? { error } : {}),
+    });
+
+    try {
+      const result = await handler(args);
+      logToolCall(line(isToolError(result) ? "refused" : "ok"));
+      return result;
+    } catch (error) {
+      // Only what kind of error it was, never its full text: a Postgres error
+      // can quote row values (its detail says which key already exists, for
+      // example).
+      logToolCall(line("failed", describeError(error)));
+      // A database that doesn't answer in time gets its own message, so the
+      // model can tell the user exactly what happened.
+      if (error instanceof DatabaseTimeoutError) {
+        return toolError(
+          `${tool} could not finish because the sales database did not answer in time (${error.message}) This is a problem on the server, not in your request. ${nextStep}`,
+        );
+      }
+      return toolError(`${tool} could not finish because of a problem on the server, not in your request. ${nextStep}`);
+    }
+  };
+}
+
+export const TRY_AGAIN =
+  "This is usually temporary: try the same call again in a few seconds. If it fails again, tell the user the Stockroom server is having a problem.";
