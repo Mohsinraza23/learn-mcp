@@ -1,0 +1,241 @@
+/* Shared by every widget. Colours, fonts and radii come from the host's CSS
+   variables (applied by useHostStyles), so a widget matches Claude or ChatGPT.
+   Each var() has a fallback for a host that sends none, and the fallbacks
+   switch with the host's theme through data-theme on <html>. */
+
+:root {
+  color-scheme: light;
+  --fallback-bg: #ffffff;
+  --fallback-bg-2: #f5f5f4;
+  --fallback-text: #1c1917;
+  --fallback-text-2: #57534e;
+  --fallback-border: #e7e5e4;
+  --fallback-accent: #2563eb;
+  --fallback-danger: #b91c1c;
+  --fallback-success: #15803d;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fallback-bg: #1c1917;
+  --fallback-bg-2: #292524;
+  --fallback-text: #f5f5f4;
+  --fallback-text-2: #a8a29e;
+  --fallback-border: #44403c;
+  --fallback-accent: #60a5fa;
+  --fallback-danger: #f87171;
+  --fallback-success: #4ade80;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: calc(12px + var(--safe-top, 0px)) calc(12px + var(--safe-right, 0px)) calc(12px + var(--safe-bottom, 0px))
+    calc(12px + var(--safe-left, 0px));
+  background: var(--color-background-primary, var(--fallback-bg));
+  color: var(--color-text-primary, var(--fallback-text));
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: var(--font-text-sm-size, 14px);
+  line-height: var(--font-text-sm-line-height, 1.45);
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: var(--font-heading-sm-size, 16px);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.muted {
+  color: var(--color-text-secondary, var(--fallback-text-2));
+}
+
+.notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--border-radius-md, 8px);
+  background: var(--color-background-secondary, var(--fallback-bg-2));
+  color: var(--color-text-secondary, var(--fallback-text-2));
+}
+
+.notice.error {
+  color: var(--color-text-danger, var(--fallback-danger));
+}
+
+.notice.success {
+  color: var(--color-text-success, var(--fallback-success));
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 6px 12px;
+  border: var(--border-width-regular, 1px) solid var(--color-border-primary, var(--fallback-border));
+  border-radius: var(--border-radius-md, 8px);
+  background: var(--color-background-secondary, var(--fallback-bg-2));
+  cursor: pointer;
+}
+
+button.primary {
+  border-color: transparent;
+  background: var(--color-background-inverse, var(--fallback-accent));
+  color: var(--color-text-inverse, #ffffff);
+}
+
+button[aria-pressed="true"] {
+  border-color: var(--color-ring-primary, var(--fallback-accent));
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--color-ring-primary, var(--fallback-accent));
+  outline-offset: 2px;
+}
+
+input,
+select {
+  padding: 6px 8px;
+  border: var(--border-width-regular, 1px) solid var(--color-border-primary, var(--fallback-border));
+  border-radius: var(--border-radius-sm, 6px);
+  background: var(--color-background-primary, var(--fallback-bg));
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Orders table */
+.table-wrap {
+  overflow-x: auto;
+  border: var(--border-width-regular, 1px) solid var(--color-border-secondary, var(--fallback-border));
+  border-radius: var(--border-radius-md, 8px);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 6px 10px;
+  text-align: left;
+  border-bottom: var(--border-width-regular, 1px) solid var(--color-border-secondary, var(--fallback-border));
+  white-space: nowrap;
+}
+
+th {
+  background: var(--color-background-secondary, var(--fallback-bg-2));
+  font-weight: var(--font-weight-medium, 500);
+}
+
+td.num,
+th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+td.wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Sales chart */
+.bars {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: minmax(80px, 30%) 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-track {
+  height: 14px;
+  border-radius: var(--border-radius-full, 999px);
+  background: var(--color-background-secondary, var(--fallback-bg-2));
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-text-info, var(--fallback-accent));
+}
+
+.bar-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Order form */
+form {
+  display: grid;
+  gap: 10px;
+}
+
+label {
+  display: grid;
+  gap: 4px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 1fr 90px auto;
+  gap: 8px;
+  align-items: end;
+}
+
+fieldset {
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: var(--border-width-regular, 1px) solid var(--color-border-secondary, var(--fallback-border));
+  border-radius: var(--border-radius-md, 8px);
+  display: grid;
+  gap: 8px;
+}
