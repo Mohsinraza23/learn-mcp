@@ -1,0 +1,189 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-12",
+	"main": "src/index.ts",
+	// No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+	// 2026-12-06, not the step's UTC creation date (2026-12-11): the workerd
+	// pinned with wrangler 4.170.0 (workerd 1.20261129.1) supports dates up to
+	// 2026-12-06 and refuses to start with a later one (checked again for step
+	// 12 on 2026-12-11). Move it forward when wrangler is upgraded.
+	"compatibility_date": "2026-12-06",
+	// Publish at https://learn-mcp-step-12.<your-subdomain>.workers.dev
+	"workers_dev": true,
+	// No preview URLs. Each one would run this Worker with the same secrets and
+	// database at a second public address, outside BETTER_AUTH_URL.
+	"preview_urls": false,
+	// One copy of Zod in the bundle. The MCP SDK imports "zod/v4" while Better
+	// Auth and our code import "zod". In Zod 4 both are the same code, but the
+	// bundler would load them as two separate modules, and schemas from one
+	// break inside the other (the Worker fails at startup with "ZodLazy is not
+	// a constructor"). This points "zod/v4" at "zod" so there is only one.
+	"alias": {
+		"zod/v4": "zod"
+	},
+	// Business data lives in Neon Postgres, and the Worker reaches it only
+	// through Hyperdrive, which keeps warm, pooled connections to the database
+	// near the Worker. It holds no connection string of its own.
+	//
+	// Deployed: through a Hyperdrive config that signs in as the least-privilege
+	// role stockroom_app (migration 0005), with query caching OFF (see NOTES.md,
+	// "What pooling changes"). Step 12 uses step 10's configs (see "SHARED WITH
+	// STEP 10" below). After a password rotation, update the config's password
+	// with `npx wrangler hyperdrive update`.
+	//
+	// Locally (npm run dev, npm test): no Hyperdrive. Wrangler connects
+	// straight to the step-08-dev branch with the string in the git-ignored
+	// .env, under CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
+	// Never put a localConnectionString here: it would hold a password.
+	//
+	// TENANT_DB_ENTERPRISE: the enterprise tier's own database (TENANCY.md,
+	// section 2; src/tenant-databases.ts). On the free plan it is a second
+	// database, stockroom_enterprise, on the same branch; in production it
+	// should be the database of the company's own Neon project. Its own
+	// Hyperdrive config, also caching OFF and also as stockroom_app.
+	// Locally, Wrangler reads
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_TENANT_DB_ENTERPRISE from .env.
+	//
+	// SHARED WITH STEP 10 (step 11 decided this 2026-12-09; step 12 keeps it,
+	// 2026-12-11). The free plan allows 10 Hyperdrive configs per account and
+	// only one slot is left, so step 12, like step 11, uses step 10's two
+	// configs, learn-mcp-step-10-db and learn-mcp-step-10-enterprise-db,
+	// unchanged (caching disabled, stockroom_app), and so the step-10 Neon branch
+	// is this step's production database. No step-12 Neon branch is made.
+	// It is safe because:
+	//   - step 12's companies come from its own D1 (learn-mcp-step-12-auth), so
+	//     their org_ids are new and row-level security keeps their rows apart
+	//     from step 10's and step 11's;
+	//   - any Neon migration step 12 adds only ADDS tables (the imports tables),
+	//     never changes or drops one, so steps 10 and 11 keep working on the
+	//     same branch. It is applied to step-08-dev (npm run db:migrate:all:dev)
+	//     and to step-10 (npm run db:migrate:all:step12).
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "86a83d8d3bad4683a9f731ef360d4adf"
+		},
+		{
+			"binding": "TENANT_DB_ENTERPRISE",
+			"id": "53fafc4253bb43c19ea20cc21fd38709"
+		}
+	],
+	//
+	// Better Auth keeps users, sessions, companies and OAuth clients in D1, and
+	// nothing else. This is the learn-mcp-step-12-auth database, created with
+	//   npx wrangler d1 create learn-mcp-step-12-auth
+	// Its migrations live in ./migrations (D1 only; Neon's are in db/migrations)
+	// and are applied with
+	//   npx wrangler d1 migrations apply learn-mcp-step-12-auth --local
+	//   npx wrangler d1 migrations apply learn-mcp-step-12-auth --remote
+	// The deployed Worker's own origin, which Better Auth uses as its issuer and
+	// to build the /mcp resource URL. Not a secret. .dev.vars overrides it with
+	// http://localhost:8787 for npm run dev. BETTER_AUTH_SECRET is a secret:
+	// .dev.vars locally, `npx wrangler secret put BETTER_AUTH_SECRET` when deployed.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-12.mr934586.workers.dev"
+	},
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-12-auth",
+			"database_id": "8c412183-70a8-4a08-b44a-d8f733b67645",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Workers AI, for embeddings: env.AI.run("@cf/baai/bge-m3", { text: [...] })
+	// in src/embeddings.ts. No key or secret: the binding is the permission.
+	// Always remote, even in `npm run dev` (it runs on Cloudflare and counts
+	// against the free daily allowance). `npm test` turns remote bindings off
+	// and uses the test embedder instead (vitest.config.ts).
+	"ai": {
+		"binding": "AI"
+	},
+	// Per-user state (step 11): the UserState Durable Object class in
+	// src/user-state.ts, exported from src/index.ts. One object per signed-in
+	// user in one company, named org:<orgId>:user:<userId> from the verified
+	// token, never from tool input. It holds the user's draft order and their
+	// write rate limit, in its own SQLite storage (the only kind the free plan
+	// allows). The /mcp handler itself stays stateless.
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "USER_STATE",
+				"class_name": "UserState"
+			}
+		]
+	},
+	// Tells Cloudflare the class is new and uses SQLite storage. Migrations are
+	// applied once, in order, by tag: never edit or remove one that has been
+	// deployed; add a new tag (renamed_classes, deleted_classes...) instead.
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["UserState"]
+		}
+	],
+	// A cache of each company's settings (src/settings.ts), in front of the
+	// company_settings table in Neon, which stays the source of truth. Every key
+	// is built with tenantKey(), so it starts with org:<orgId>:. Created with
+	//   npx wrangler kv namespace create learn-mcp-step-12-settings --binding SETTINGS
+	// npm run dev and npm test use a local copy, never this one.
+	"kv_namespaces": [
+		{
+			"binding": "SETTINGS",
+			"id": "b21e424280f043a3870d68b8d67a37b3"
+		}
+	],
+	// Background imports (step 12). This Worker is the PRODUCER of the
+	// order-imports queue (bulk_import_orders sends batches of up to 50 CSV rows
+	// through env.IMPORT_QUEUE) and the CONSUMER of both queues: queue() in
+	// src/index.ts receives the batches and hands them to src/imports/. Created with
+	//   npx wrangler queues create learn-mcp-step-12-order-imports-dlq
+	//   npx wrangler queues create learn-mcp-step-12-order-imports
+	// The step number in the names matters: a queue has one consumer, so if a
+	// later step copied this config unchanged, its Worker would take this
+	// step's messages.
+	"queues": {
+		"producers": [
+			{
+				"binding": "IMPORT_QUEUE",
+				"queue": "learn-mcp-step-12-order-imports"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "learn-mcp-step-12-order-imports",
+				// Up to 5 messages (5 x 50 = 250 CSV rows) per call of queue(). Each
+				// message is one Neon transaction, so a bigger batch would only make
+				// one invocation longer, not save round trips.
+				"max_batch_size": 5,
+				// ...or whatever has arrived after 5 seconds, so a small import
+				// doesn't wait for a full batch.
+				"max_batch_timeout": 5,
+				// A message that hits a passing error (Neon asleep, a timeout) is
+				// retried up to 3 times. Bad rows are NOT errors: they are recorded
+				// as failed and the message is acked, so they never use a retry.
+				"max_retries": 3,
+				// Wait 30 s before a retry unless the consumer asks for its own delay
+				// (it backs off 30 s, 60 s, 120 s), giving Neon time to wake up.
+				"retry_delay": 30,
+				// After the last retry the message moves here instead of being
+				// deleted, and the consumer below marks its rows failed.
+				"dead_letter_queue": "learn-mcp-step-12-order-imports-dlq",
+				// At most 2 consumer invocations at once. The docs suggest leaving
+				// this unset, but each invocation opens Neon connections through
+				// Hyperdrive, and a free Neon compute is small: a big import should
+				// not crowd out the chat's own tool calls.
+				"max_concurrency": 2
+			},
+			{
+				// The dead-letter queue's own consumer. Without one, its messages
+				// would sit for 4 days (24 hours on the free plan) and be deleted,
+				// and their import would never finish.
+				"queue": "learn-mcp-step-12-order-imports-dlq",
+				"max_batch_size": 10,
+				"max_batch_timeout": 5,
+				"max_retries": 3
+			}
+		]
+	}
+}
