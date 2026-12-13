@@ -1,0 +1,29 @@
+{
+  "about": "The product question set, for find_products. Requests in a user's own words, each with the product that should come first, or abstain when the catalog has nothing that fits (such as a laptop charger in an office-supplies catalog). Measured as found-first and correct abstentions.",
+  "pass": {
+    "@cf/baai/bge-m3": { "found_first": 8, "abstained": 4 },
+    "test-hash-v1": { "found_first": 6, "abstained": 4 }
+  },
+  "requests": [
+    { "company": "demo-harbor-supply", "request": "something to keep papers together", "expect": "Stapler" },
+    { "company": "demo-harbor-supply", "request": "paper for the photocopier", "expect": "Copy paper A4 (box)" },
+    { "company": "demo-harbor-supply", "request": "something to sign forms with", "expect": "Ballpoint pens (pack of 10)" },
+    { "company": "demo-harbor-supply", "request": "a way to keep my desk tidy", "expect": "Desk organizer" },
+    { "company": "demo-harbor-supply", "request": "a laptop charger", "expect": "abstain" },
+    { "company": "demo-harbor-supply", "request": "a coffee machine for the office", "expect": "abstain" },
+    { "company": "demo-cedar-grocers", "request": "something for frying", "expect": "Cooking oil 1L" },
+    { "company": "demo-cedar-grocers", "request": "rice for making biryani", "expect": "Basmati rice 5kg" },
+    { "company": "demo-cedar-grocers", "request": "washing-up liquid", "expect": "Dish soap 500ml" },
+    { "company": "demo-cedar-grocers", "request": "a light hot drink", "expect": "Green tea (100 bags)" },
+    { "company": "demo-cedar-grocers", "request": "fresh chicken", "expect": "abstain" },
+    { "company": "demo-cedar-grocers", "request": "printer ink cartridges", "expect": "abstain" }
+  ],
+  "codes": {
+    "about": "Product-code questions: the exact size codes in product names, which the descriptions don't repeat. Used to decide whether search by words is worth adding beside search by meaning (19.14). Not a pass mark.",
+    "requests": [
+      { "company": "demo-harbor-supply", "request": "A4", "expect": "Copy paper A4 (box)" },
+      { "company": "demo-cedar-grocers", "request": "500ml", "expect": "Dish soap 500ml" },
+      { "company": "demo-cedar-grocers", "request": "5kg", "expect": "Basmati rice 5kg" }
+    ]
+  }
+}
