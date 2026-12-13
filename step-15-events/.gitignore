@@ -1,0 +1,4 @@
+# Build output of scripts/build-widgets.ts (npm run build:widgets).
+src/widgets/html.generated.ts
+# Build output of scripts/build-skills.ts (npm run build:skills).
+src/skills/files.generated.ts
