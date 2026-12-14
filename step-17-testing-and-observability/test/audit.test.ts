@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { neonDatabase } from "../src/db";
 import { askMcp, connectNewUser, mcpRequest } from "./helpers";
-import { ownerRows } from "./owner";
+import { ownerRows, ownerWrite } from "./owner";
 import { copyCompanyData, deleteCompanyData } from "./seed";
 
 // SECURITY.md R10: every tool call leaves a row saying who, what, when and how
@@ -107,6 +107,22 @@ describe("who can change or read it", () => {
     expect(seen).toHaveLength(3);
     expect(new Set(seen).size).toBe(3);
   }, 60_000);
+
+  // Three entries a tenth of a second apart, with IDs in another order. On a
+  // fast database real calls land this close together too.
+  it("keeps entries from the same second in order, and skips none between pages", async () => {
+    await ownerWrite(
+      `INSERT INTO audit_log (org_id, entry_id, at, actor, action, outcome, request_id) VALUES
+         ($1, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', '2026-01-01T00:00:00.1Z', 'x', 'same_second', 'ok', 'first'),
+         ($1, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-01-01T00:00:00.2Z', 'x', 'same_second', 'ok', 'second'),
+         ($1, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '2026-01-01T00:00:00.3Z', 'x', 'same_second', 'ok', 'third')`,
+      [a.orgId],
+    );
+    const first = await call(a, "list_audit_log", { action: "same_second", limit: 2 });
+    const second = await call(a, "list_audit_log", { action: "same_second", limit: 2, cursor: first.structuredContent?.nextCursor });
+    const ids = (page: Result) => page.structuredContent?.entries?.map((e) => e.request_id);
+    expect([ids(first), ids(second)]).toEqual([["third", "second"], ["first"]]);
+  });
 
   it("another company sees none of it, even with a cursor from it", async () => {
     const mine = await call(a, "list_audit_log", { limit: 1 });

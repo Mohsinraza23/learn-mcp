@@ -128,6 +128,9 @@ export interface AuditPosition {
   entryId: string;
 }
 
+// ORDER BY names the table's own columns. A plain "at" would mean the text
+// column of that name selected here, which is cut to whole seconds, so entries
+// from one second would come back in any order and a page could skip some.
 export function readAudit(query: Query, orgId: string, filter: { action: string | null; before: AuditPosition | null; limit: number }): Promise<AuditRow[]> {
   return query<AuditRow>(
     `SELECT entry_id::text AS entry_id, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS exact_at,
@@ -135,7 +138,7 @@ export function readAudit(query: Query, orgId: string, filter: { action: string 
        FROM audit_log
       WHERE org_id = $1 AND ($2::text IS NULL OR action = $2)
         AND ($3::timestamptz IS NULL OR (at, entry_id) < ($3::timestamptz, $4::uuid))
-      ORDER BY at DESC, entry_id DESC LIMIT $5`,
+      ORDER BY audit_log.at DESC, audit_log.entry_id DESC LIMIT $5`,
     [orgId, filter.action, filter.before?.at ?? null, filter.before?.entryId ?? null, filter.limit],
   );
 }
