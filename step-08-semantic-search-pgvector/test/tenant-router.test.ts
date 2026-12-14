@@ -222,7 +222,8 @@ describe("the dedicated database keeps row-level security", () => {
       [],
       ENTERPRISE(),
     );
-    expect(rows).toEqual([{ tables: 11, forced: 11 }]);
+    // 11 from step 7, plus policy_documents and policy_passages (step 8).
+    expect(rows).toEqual([{ tables: 13, forced: 13 }]);
   });
 
   it("shows another company nothing, even if a call reached the wrong database", async () => {

@@ -1,0 +1,81 @@
+# Step 17: the checks that run on every push: the typecheck, the architecture
+# check, the free eval check, and all the tests.
+#
+# It needs no secrets and no Cloudflare, Neon or Claude account. The tests make
+# their own databases on a throwaway Postgres that runs beside the job, and the
+# Worker under test uses Cloudflare's runtime on GitHub's machine. Every password below
+# exists only for this job. .env, which holds the real ones, is git-ignored, so
+# it is never here.
+#
+# GitHub only runs workflows from .github/workflows at the repository root.
+name: step-17 checks
+
+on:
+  push:
+  workflow_dispatch:
+
+# Read the code, nothing else.
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: step-17-testing-and-observability
+    services:
+      postgres:
+        # Postgres 17 with pgvector, as on Neon.
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Node 24 runs the TypeScript scripts directly.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+
+      # First, because it needs nothing installed and answers in a second.
+      - name: Architecture check
+        run: bash scripts/check-architecture.sh
+
+      - run: npm ci
+
+      # `wrangler types` reads the names of the secrets from .dev.vars, so it
+      # gets the example file. The tests set their own values.
+      - name: Typecheck
+        run: |
+          cp .dev.vars.example .dev.vars
+          npm run typecheck
+
+      - name: The 30 eval prompts still fit the tools
+        run: npm run evals -- --check
+
+      # The migrations create this role without a password, so nobody can sign
+      # in as it until one is set. Here it is made first, with the same limits.
+      - name: Let the connector role sign in
+        run: psql -v ON_ERROR_STOP=1 -c "CREATE ROLE stockroom_app LOGIN NOINHERIT PASSWORD 'ci-only-not-a-secret'"
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: ci-only-not-a-secret
+
+      - name: Tests
+        run: npm test
+        env:
+          DEV_DATABASE_URL: postgresql://postgres:ci-only-not-a-secret@localhost:5432/postgres?sslmode=disable
+          CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: postgresql://stockroom_app:ci-only-not-a-secret@localhost:5432/postgres?sslmode=disable
