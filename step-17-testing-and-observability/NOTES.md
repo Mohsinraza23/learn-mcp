@@ -44,7 +44,27 @@ This step still uses `wrangler.jsonc` and `npx wrangler`, like my earlier steps.
 - `evals`: the 30 prompts still fit the real tools, and the scoring is right.
 - `widget-host` (widgets): the buttons, errors and polling of all four screens, against a stand-in for the chat app.
 
-**Result on 2026-12-14:** the CI steps ran in a clean copy with no `.env` or `.dev.vars`, but against throwaway databases on Neon, because this computer has no local Postgres. The architecture check, the typecheck, the eval check, 40 widget tests and all 50 Worker test files pass. `two-users` first failed three tests when the connection to Neon dropped. None of the three was an isolation check, and the file then passed three times in a row. The workflow itself has not run on GitHub yet: the first push will show whether its own Postgres setup works.
+**Result on 2026-12-14:** the CI steps ran in a clean copy with no `.env` or `.dev.vars`, but against throwaway databases on Neon, because this computer has no local Postgres. The architecture check, the typecheck, the eval check, 40 widget tests and all 50 Worker test files pass. `two-users` first failed three tests when the connection to Neon dropped. None of the three was an isolation check, and the file then passed three times in a row. The first run on GitHub then failed: see "The first CI run" below.
+
+## The first CI run
+
+The first push, on 2026-12-14, failed four tests that pass on Neon. Three failed because the CI database was set up differently. The fourth was a real bug.
+
+| Test | Cause | Fix |
+| --- | --- | --- |
+| `sales` (customer details) and `flat-sales` (two emails) | **Sorting.** Neon sorts text with `C.UTF-8`, where a dot comes before any letter, so `a.khan` is before `aisha.khan`. The CI image uses `en_US.utf8`, which skips the dot. | `POSTGRES_INITDB_ARGS: "--locale-provider=builtin --locale=C.UTF-8"` in the workflow |
+| `isolation-gaps` (TRUNCATE) | **Role.** CI ran the migrations as `postgres`, a superuser. Postgres says a superuser holds every privilege, so a `REVOKE` can't be seen. Neon's owner is not a superuser. | The workflow makes `stockroom_owner`, with the limits that matter here, and runs the migrations as it. pgvector needs a superuser to install, so it goes into `template1` first. |
+| `audit` (a page at a time) | **A bug in `src/audit.ts`, from step 16.** `ORDER BY at` meant the text column named `at`, cut to whole seconds, not the real time. Entries from the same second came back in random order, and the next page could skip or repeat some. Neon is slow enough that the test's entries fell in different seconds, which hid it. | `ORDER BY audit_log.at DESC, audit_log.entry_id DESC`, and a test with three entries in one second |
+
+I didn't change the sales query: its order is defined, and it is right on the database it runs on.
+
+**How I know:** on throwaway databases on `step-08-dev`, English-style sorting made exactly the two sorting tests fail, with the same values as in CI. That used ICU, because Neon has no `en_US.utf8`. The old audit line failed the new test. With the fixes and Neon's own sorting, the five affected test files pass (68 tests).
+
+**Still open:**
+
+- The new workflow settings have not run yet. There is no Postgres on this computer, so the next push is their test.
+- CI runs Postgres 17 and Neon runs 18. That caused none of these failures.
+- Step 17 was deployed again on 2026-12-14 with the audit fix. Step 16 still has the old line.
 
 ## The architecture check
 
