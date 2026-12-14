@@ -62,9 +62,17 @@ I didn't change the sales query: its order is defined, and it is right on the da
 
 **Still open:**
 
-- The new workflow settings have not run yet. There is no Postgres on this computer, so the next push is their test.
 - CI runs Postgres 17 and Neon runs 18. That caused none of these failures.
 - Step 17 was deployed again on 2026-12-14 with the audit fix. Step 16 still has the old line.
+
+## A flaky test in CI
+
+With the new settings, run #4 failed one test and run #5 passed, though only bootcamp documents had changed between them.
+
+- **Test:** `audit`, "calls that never reached their tool". The `missing_scope` row was not there yet when the test stopped looking.
+- **Cause:** before it writes a "rejected" row, the server waits for the client to finish reading the answer, for 10 seconds at most. The test never read the answer, so the row always took 10 seconds, and the test also stopped looking after about 10. Neon is slow enough to hide this, because each look takes over a second. The database in CI is fast, so it was a race.
+- **Fix, in the test only:** the `missing_scope` check now reads the answer, as a real client does, and its row comes in about a second. The unknown-tool check still doesn't read it, on purpose: it is the only test of a client that hangs up. Instead the test now looks for at least 20 seconds (`i < 80`). The server's 10-second wait is unchanged.
+- **Checked:** `audit.test.ts` passed every time in four runs on `step-08-dev`. CI has not run the fix yet.
 
 ## The architecture check
 

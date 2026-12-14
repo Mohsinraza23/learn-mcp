@@ -34,10 +34,12 @@ async function call(user: User, name: string, args: Record<string, unknown> = {}
   const response = await askMcp(user.accessToken, "tools/call", { name, arguments: args });
   return ((await response.json()) as { result: Result }).result;
 }
-// The row is added after the answer goes out, so wait for it.
+// The row is added after the answer goes out, so wait for it: 20 seconds or
+// more, because the server gives a client that never reads its answer 10
+// seconds before it writes the row (recordRejected in src/index.ts).
 async function rows(orgId: string, action: string, atLeast = 1): Promise<Row[]> {
   let found: Row[] = [];
-  for (let i = 0; i < 40 && found.length < atLeast; i += 1) {
+  for (let i = 0; i < 80 && found.length < atLeast; i += 1) {
     found = await ownerRows<Row>("SELECT actor, action, outcome, detail, request_id FROM audit_log WHERE org_id = $1 AND action = $2 ORDER BY at", [orgId, action]);
     if (found.length < atLeast) await new Promise((resolve) => setTimeout(resolve, 250));
   }
@@ -66,12 +68,13 @@ describe("what is recorded", () => {
     await call(a, "get_sales_summary", { group_by: "'; DROP TABLE sales" });
     expect(await rows(a.orgId, "get_sales_summary")).toMatchObject([{ outcome: "rejected", detail: "invalid_request" }]);
     // The name sent is the caller's text, so it isn't stored.
-    await askMcp(a.accessToken, "tools/call", { name: "drop_all_tables", arguments: {} }); // never reads the answer, as a client that hangs up
+    await askMcp(a.accessToken, "tools/call", { name: "drop_all_tables", arguments: {} }); // never reads the answer, as a client that hangs up, so its row takes 10 seconds
     expect(await rows(a.orgId, "unknown_tool")).toMatchObject([{ outcome: "rejected" }]);
 
     const limited = await connectNewUser({ accept: "openid stockroom:read" });
     const response = await askMcp(limited.accessToken, "tools/call", { name: "create_order", arguments: {} });
     expect(response.status).toBe(403);
+    await response.text(); // reads the answer, as a real client does, so its row comes at once
     expect(await rows(limited.orgId, "create_order")).toMatchObject([{ actor: limited.userId, outcome: "rejected", detail: "missing_scope" }]);
   }, 60_000);
 
