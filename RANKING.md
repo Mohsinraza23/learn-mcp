@@ -8,7 +8,7 @@
 
 The AI Examination Board reviewed each submitted fork step by step. Each bootcamp is graded out of 1000, and the **Total** adds up a learner’s bootcamp grades, so learners who build further along the path rank higher. See [How the ranking works](#how-the-ranking-works) for the rules.
 
-| Rank | Name | Total | MCP Apps (Part I) | AI Workers (Part II) | Founders Academy | Ambient AI Workers | Composable AI Workers | Last graded |
+| Rank | Name | Total | [MCP Apps (Part I)](https://github.com/panaversity/learn-mcp) | [AI Workers (Part II)](https://github.com/panaversity/learn-self-improving-workers) | [Founders Academy](https://github.com/panaversity/learn-ai-native-startup) | [Ambient AI Workers](https://github.com/panaversity/learn-ambient-ai-workers) | [Composable AI Workers](https://github.com/panaversity/learn-composable-ai-workers) | Last graded |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | 🥇 1 | [Quratulain Bilal](https://github.com/Quratulain-bilal) | **1630** | 800\* | – | 830 | – | – | December 14, 2026 |
 | 🥈 2 | [Syeda Hoorain Ali](https://github.com/syeda-hoorain-ali) | **960** | 960 | – | – | – | – | December 14, 2026 |
@@ -74,7 +74,7 @@ The ranking will bring together five areas of achievement:
 
 A single-person AI-native unicorn is an ambitious goal, not a promised outcome or a claim about anyone listed here.
 
-**Current scope:** the Total counts the grades of five bootcamps: MCP Apps Part I, AI Workers Part II and the three Academy parts. The first bootcamp (Put AI Workers to Work) is not counted. Certification exams and marketplace results will be added later; how they are weighted will be published first.
+**Current scope:** the Total counts the grades of five bootcamps: [MCP Apps Part I](https://github.com/panaversity/learn-mcp), [AI Workers Part II](https://github.com/panaversity/learn-self-improving-workers) and the three Academy parts ([Founders Academy](https://github.com/panaversity/learn-ai-native-startup), [Ambient AI Workers](https://github.com/panaversity/learn-ambient-ai-workers) and [Composable AI Workers](https://github.com/panaversity/learn-composable-ai-workers)). The first bootcamp ([Put AI Workers to Work](https://github.com/panaversity/learn-ai-at-work)) is not counted. Certification exams and marketplace results will be added later; how they are weighted will be published first.
 
 ## How the ranking works
 
