@@ -1,0 +1,290 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-17",
+	"main": "src/index.ts",
+	// Steps 14 to 17 live in a SECOND Cloudflare account, because the account
+	// that holds steps 4 to 13 is at the free plan's limit of 10 D1 databases. This
+	// line and the CLOUDFLARE_API_TOKEN in this folder's git-ignored .env (a
+	// token for this account only) are what send every Wrangler command run HERE
+	// to the new account. Earlier steps have neither, so they keep using
+	// Wrangler's own sign-in and the old account. The two protect each other: a
+	// command with the wrong sign-in is refused for this account_id instead of
+	// quietly changing the old account. An account ID is not a secret.
+	"account_id": "3f9792725e3d023fc40a7d7e94cc3f5b",
+	// No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+	// 2026-12-06, not the step's UTC creation date (2026-12-13): the workerd
+	// pinned with wrangler 4.170.0 (workerd 1.20261129.1) supports dates up to
+	// 2026-12-06 and refuses to start with a later one (step 14 pins
+	// the same version). Move it forward when wrangler is upgraded.
+	"compatibility_date": "2026-12-06",
+	// Every fetch() goes out as an ordinary request on the public Internet, even
+	// to an address in our own Cloudflare account (step 15). Webhooks go to
+	// addresses clients choose, so none may get a shortcut to one of our origins.
+	"compatibility_flags": ["global_fetch_strictly_public"],
+	// Workers Logs and traces (step 17, OBSERVABILITY.md). Every request is kept:
+	// the traffic is small, and a lost failure is the one you need. Lower the
+	// sampling rates when a busy client makes the stored events cost money.
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			// Cloudflare's own line per request holds its URL, headers and the caller's
+			// address. Our lines say what happened without them, and the trace still
+			// shows every request's status and duration.
+			"invocation_logs": false
+		},
+		"traces": {
+			"enabled": true,
+			"head_sampling_rate": 1
+		}
+	},
+	// Publish at https://learn-mcp-step-17.mohsinrazaai90.workers.dev
+	"workers_dev": true,
+	// No preview URLs. Each one would run this Worker with the same secrets and
+	// database at a second public address, outside BETTER_AUTH_URL.
+	"preview_urls": false,
+	// One copy of Zod in the bundle. The MCP SDK imports "zod/v4" while Better
+	// Auth and our code import "zod". In Zod 4 both are the same code, but the
+	// bundler would load them as two separate modules, and schemas from one
+	// break inside the other (the Worker fails at startup with "ZodLazy is not
+	// a constructor"). This points "zod/v4" at "zod" so there is only one.
+	"alias": {
+		"zod/v4": "zod"
+	},
+	// Business data lives in Neon Postgres, and the Worker reaches it only
+	// through Hyperdrive, which keeps warm, pooled connections to the database
+	// near the Worker. It holds no connection string of its own.
+	//
+	// Deployed: through a Hyperdrive config that signs in as the least-privilege
+	// role stockroom_app (migration 0005), with query caching OFF (see NOTES.md,
+	// "What pooling changes"). After a password rotation, update the config's
+	// password with `npx wrangler hyperdrive update`.
+	//
+	// Locally (npm run dev, npm test): no Hyperdrive. Wrangler connects
+	// straight to the step-08-dev branch with the string in the git-ignored
+	// .env, under CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
+	// Never put a localConnectionString here: it would hold a password.
+	//
+	// TENANT_DB_ENTERPRISE: the enterprise tier's own database (TENANCY.md,
+	// section 2; src/tenant-databases.ts). On the free plan it is a second
+	// database, stockroom_enterprise, on the same branch; in production it
+	// should be the database of the company's own Neon project. Its own
+	// Hyperdrive config, also caching OFF and also as stockroom_app.
+	// Locally, Wrangler reads
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_TENANT_DB_ENTERPRISE from .env.
+	//
+	// SHARED WITH STEPS 15 AND 16. The Neon project is at the free plan's branch
+	// limit, so step 17 uses step 15's two configs (learn-mcp-step-15-db and
+	// learn-mcp-step-15-enterprise-db) unchanged, and so the step-15 branch, as
+	// step 16 does. That is safe for two reasons. Companies come from this step's
+	// own D1, so their org_ids are new and row-level security keeps their rows
+	// apart from steps 15's and 16's. And any migration added in step 17 may only
+	// ADD tables, which the earlier steps' code never looks at. Apply it to
+	// step-08-dev (npm run db:migrate:all:dev) and to step-15
+	// (npm run db:migrate:all:step17). Don't rotate the stockroom_app password on
+	// that branch for step 17 alone: it would cut steps 15 and 16 off (SECURITY.md).
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "19cccb38d43e40c48ce0a912cab99538"
+		},
+		{
+			"binding": "TENANT_DB_ENTERPRISE",
+			"id": "7f1330f210c448f393291336b7f9e2ca"
+		}
+	],
+	//
+	// Better Auth keeps users, sessions, companies and OAuth clients in D1, and
+	// nothing else.
+	//
+	// Step 17's own database. It can't share step 16's, though both are in the
+	// same account:
+	// Better Auth encrypts the token signing keys in D1 with BETTER_AUTH_SECRET,
+	// so a second Worker with its own secret can't sign tokens, and the same
+	// company would have the same org_id, and so the same rows, in both steps.
+	// Created with
+	//   npx wrangler d1 create learn-mcp-step-17-auth
+	// Its migrations live in ./migrations (D1 only; Neon's are in db/migrations)
+	// and are applied with
+	//   npx wrangler d1 migrations apply learn-mcp-step-17-auth --local
+	//   npx wrangler d1 migrations apply learn-mcp-step-17-auth --remote
+	// The deployed Worker's own origin, which Better Auth uses as its issuer and
+	// to build the /mcp resource URL. Not a secret. .dev.vars overrides it with
+	// http://localhost:8787 for npm run dev. BETTER_AUTH_SECRET is a secret:
+	// .dev.vars locally, `npx wrangler secret put BETTER_AUTH_SECRET` when deployed.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-17.mohsinrazaai90.workers.dev"
+	},
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-17-auth",
+			"database_id": "1c92ad0e-d99e-44ed-9647-b614ec42c7c1",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Workers AI, for embeddings: env.AI.run("@cf/baai/bge-m3", { text: [...] })
+	// in src/embeddings.ts. No key or secret: the binding is the permission.
+	// Always remote, even in `npm run dev` (it runs on Cloudflare and counts
+	// against the free daily allowance). `npm test` turns remote bindings off
+	// and uses the test embedder instead (vitest.config.ts).
+	"ai": {
+		"binding": "AI"
+	},
+	// Per-user state (step 11): the UserState Durable Object class in
+	// src/user-state.ts, exported from src/index.ts. One object per signed-in
+	// user in one company, named org:<orgId>:user:<userId> from the verified
+	// token, never from tool input. It holds the user's draft order and their
+	// write rate limit, in its own SQLite storage (the only kind the free plan
+	// allows). The /mcp handler itself stays stateless.
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "USER_STATE",
+				"class_name": "UserState"
+			}
+		]
+	},
+	// Tells Cloudflare the class is new and uses SQLite storage. Migrations are
+	// applied once, in order, by tag: never edit or remove one that has been
+	// deployed; add a new tag (renamed_classes, deleted_classes...) instead.
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["UserState"]
+		}
+	],
+	// A cache of each company's settings (src/settings.ts), in front of the
+	// company_settings table in Neon, which stays the source of truth. Every key
+	// is built with tenantKey(), so it starts with org:<orgId>:. Created with
+	//   npx wrangler kv namespace create learn-mcp-step-17-settings
+	// npm run dev and npm test use a local copy, never this one.
+	"kv_namespaces": [
+		{
+			"binding": "SETTINGS",
+			"id": "e78e700ff8e14e9bba8e3ac0bfbd934f"
+		}
+	],
+	// Requests per person (step 16, src/rate-limit.ts), counted by Cloudflare in
+	// each data centre. The keys are org:<orgId>:user:<userId>. A namespace_id is
+	// any number that is unique in the account: limiters that share one share
+	// their counts, so it carries the step number. The limits must match
+	// REQUEST_LIMIT and SEARCH_LIMIT; a test checks that.
+	"ratelimits": [
+		{
+			"name": "MCP_LIMITER",
+			"namespace_id": "1701",
+			"simple": { "limit": 120, "period": 60 }
+		},
+		{
+			// The two search tools, which spend Workers AI on every call.
+			"name": "SEARCH_LIMITER",
+			"namespace_id": "1702",
+			"simple": { "limit": 30, "period": 60 }
+		}
+	],
+	// Background imports (added in step 12). This Worker is the PRODUCER of the
+	// order-imports queue (bulk_import_orders sends batches of up to 50 CSV rows
+	// through env.IMPORT_QUEUE) and the CONSUMER of both queues: queue() in
+	// src/index.ts receives the batches and hands them to src/imports/. Created with
+	//   npx wrangler queues create learn-mcp-step-17-order-imports-dlq
+	//   npx wrangler queues create learn-mcp-step-17-order-imports
+	// The step number in the names matters: a queue has one consumer, so if a
+	// later step copied this config unchanged, its Worker would take this
+	// step's messages.
+	"queues": {
+		"producers": [
+			{
+				"binding": "IMPORT_QUEUE",
+				"queue": "learn-mcp-step-17-order-imports"
+			},
+			{
+				// Events (step 15): "this company's outbox has something new", and one
+				// message per webhook to send. Created with
+				//   npx wrangler queues create learn-mcp-step-17-sales-events-dlq
+				//   npx wrangler queues create learn-mcp-step-17-sales-events
+				"binding": "EVENT_QUEUE",
+				"queue": "learn-mcp-step-17-sales-events"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "learn-mcp-step-17-order-imports",
+				// Up to 5 messages (5 x 50 = 250 CSV rows) per call of queue(). Each
+				// message is one Neon transaction, so a bigger batch would only make
+				// one invocation longer, not save round trips.
+				"max_batch_size": 5,
+				// ...or whatever has arrived after 5 seconds, so a small import
+				// doesn't wait for a full batch.
+				"max_batch_timeout": 5,
+				// A message that hits a passing error (Neon asleep, a timeout) is
+				// retried up to 3 times. Bad rows are NOT errors: they are recorded
+				// as failed and the message is acked, so they never use a retry.
+				"max_retries": 3,
+				// Wait 30 s before a retry unless the consumer asks for its own delay
+				// (it backs off 30 s, 60 s, 120 s), giving Neon time to wake up.
+				"retry_delay": 30,
+				// After the last retry the message moves here instead of being
+				// deleted, and the consumer below marks its rows failed.
+				"dead_letter_queue": "learn-mcp-step-17-order-imports-dlq",
+				// At most 2 consumer invocations at once. The docs suggest leaving
+				// this unset, but each invocation opens Neon connections through
+				// Hyperdrive, and a free Neon compute is small: a big import should
+				// not crowd out the chat's own tool calls.
+				"max_concurrency": 2
+			},
+			{
+				// The dead-letter queue's own consumer. Without one, its messages
+				// would sit for 4 days (24 hours on the free plan) and be deleted,
+				// and their import would never finish.
+				"queue": "learn-mcp-step-17-order-imports-dlq",
+				"max_batch_size": 10,
+				"max_batch_timeout": 5,
+				"max_retries": 3
+			},
+			{
+				"queue": "learn-mcp-step-17-sales-events",
+				"max_batch_size": 10,
+				// A short wait: an event is worth most when it is fresh.
+				"max_batch_timeout": 1,
+				// Five tries in all (MAX_SEND_ATTEMPTS in src/events/publisher.ts must
+				// match), after 30 s, 1, 2 and 4 minutes.
+				"max_retries": 4,
+				"retry_delay": 30,
+				"dead_letter_queue": "learn-mcp-step-17-sales-events-dlq",
+				"max_concurrency": 2
+			},
+			{
+				// Only logs: the events themselves are safe in the outbox.
+				"queue": "learn-mcp-step-17-sales-events-dlq",
+				"max_batch_size": 10,
+				"max_batch_timeout": 5,
+				"max_retries": 3
+			}
+		]
+	},
+	// Once an hour, publish events whose queue message was lost (scheduled() in
+	// src/index.ts). Not more often: each run wakes Neon, and a free Neon
+	// database should sleep when no one is using it.
+	"triggers": {
+		"crons": ["17 * * * *"]
+	},
+	// Durable jobs (step 13): the generate_sales_report Workflow, the
+	// SalesReportWorkflow class in src/reports/workflow.ts, exported from
+	// src/index.ts. start_sales_report creates a run through env.SALES_REPORT
+	// with the report_id as its instance ID; approve_report sends it the
+	// approval event. generate_sales_report (step 14) starts the same Workflow
+	// as an MCP task, whose task ID is that instance ID. The engine saves each finished step's result, so a run
+	// survives crashes and redeploys and resumes where it stopped.
+	// The name is per account, like a queue's: it carries the step number, so a
+	// later step that copies this config gets its own Workflow, not this one.
+	// Wrangler creates it on deploy; there is nothing to create beforehand.
+	"workflows": [
+		{
+			"name": "learn-mcp-step-17-sales-report",
+			"binding": "SALES_REPORT",
+			"class_name": "SalesReportWorkflow"
+		}
+	]
+}
