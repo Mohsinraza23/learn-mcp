@@ -34,7 +34,7 @@ const here = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.u
 const args = process.argv.slice(2);
 const option = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 
-const base = new URL(option("--url") ?? "https://learn-mcp-step-17.mohsinrazaai90.workers.dev").origin;
+const base = new URL(option("--url") ?? "https://learn-mcp-step-18.mohsinrazaai90.workers.dev").origin;
 const model = option("--model") ?? "claude-opus-5-5";
 const only = option("--only")?.split(",");
 const MAX_TOKENS = 16_000;

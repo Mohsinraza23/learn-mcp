@@ -32,7 +32,7 @@ import { registerWidgetResources } from "./widgets/resources";
 export function createServer(deps: ToolDeps): McpServer {
   const server = new McpServer(
     {
-      name: "learn-mcp-step-17",
+      name: "learn-mcp-step-18",
       version: "1.0.0",
     },
     // Advertises the Tasks (step 14) and Events (step 15) extensions in

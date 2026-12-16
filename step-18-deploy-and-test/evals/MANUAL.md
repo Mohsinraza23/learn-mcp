@@ -50,7 +50,7 @@ The tools and their order were checked against the server's audit log. It doesn'
 ## Before you start
 
 1. The server is deployed and `BETTER_AUTH_SECRET` is set.
-2. Connect `https://learn-mcp-step-17.mohsinrazaai90.workers.dev/mcp` in claude.ai (**Settings**, then **Connectors**), create an account and a company, and choose that company. Turn off the connectors of the earlier steps in the chat, or Claude may use one of those instead.
+2. Connect `https://learn-mcp-step-18.mohsinrazaai90.workers.dev/mcp` in claude.ai (**Settings**, then **Connectors**), create an account and a company, and choose that company. Turn off the connectors of the earlier steps in the chat, or Claude may use one of those instead.
 3. Step 17 has its own sign-in database, so the company is new and empty. Copy the Harbor demo data into it, with your organization ID. [NOTES.md](../NOTES.md) has the commands.
 4. All 10 prompts can be tried as the owner, including those marked `staff`.
 

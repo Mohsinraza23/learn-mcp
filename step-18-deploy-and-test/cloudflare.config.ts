@@ -6,8 +6,10 @@ import { bindings, defineConfig, exports, triggers } from "cf/config";
 // wrangler.jsonc: `cf migrate` wrote the first draft, and every setting and
 // comment was then checked by hand against the old file (NOTES.md).
 //
-// Still step 17's names and resources. Step 18 renames them, gives this step
-// its own resources and adds dev, staging and production modes.
+// Step 18's names. The D1, KV and Hyperdrive IDs below are STILL STEP 17's:
+// the next change gives step 18 its own resources and dev, staging and
+// production modes. Don't deploy before then: this Worker would sign people
+// in to step 17's database.
 export default defineConfig({
 	// Steps 14 to 18 live in a SECOND Cloudflare account, because the account
 	// that holds steps 4 to 13 is at the free plan's limit of 10 D1 databases. This
@@ -18,16 +20,20 @@ export default defineConfig({
 	// a secret.
 	accountId: "3f9792725e3d023fc40a7d7e94cc3f5b",
 	worker: {
-		name: "learn-mcp-step-17",
+		name: "learn-mcp-step-18",
 		entrypoint: "src/index.ts",
 		// No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
-		// Step 17's date, kept unchanged by the move to cf; step 18 sets its own.
+		// 2026-12-06, not the step's UTC creation date (2026-12-16): the test runtime
+		// (@cloudflare/vitest-plugin 1.10.2, workerd 1.20261129.1) refuses any date
+		// after 2026-12-06 ("the newest date supported by this server binary"), and
+		// cf dev and cf build use workerd 1.20261208.1. Move it forward when the
+		// test plugin is upgraded.
 		compatibilityDate: "2026-12-06",
 		// Every fetch() goes out as an ordinary request on the public Internet, even
 		// to an address in our own Cloudflare account (step 15). Webhooks go to
 		// addresses clients choose, so none may get a shortcut to one of our origins.
 		compatibilityFlags: ["global_fetch_strictly_public"],
-		// Publish at https://learn-mcp-step-17.mohsinrazaai90.workers.dev
+		// Publish at https://learn-mcp-step-18.mohsinrazaai90.workers.dev
 		workersDev: true,
 		// No preview URLs. Each one would run this Worker with the same secrets and
 		// database at a second public address, outside BETTER_AUTH_URL.
@@ -65,7 +71,7 @@ export default defineConfig({
 			// later step copied this config unchanged, its Worker would take this
 			// step's messages.
 			triggers.queue({
-				name: "learn-mcp-step-17-order-imports",
+				name: "learn-mcp-step-18-order-imports",
 				// Up to 5 messages (5 x 50 = 250 CSV rows) per call of queue(). Each
 				// message is one Neon transaction, so a bigger batch would only make
 				// one invocation longer, not save round trips.
@@ -82,7 +88,7 @@ export default defineConfig({
 				retryDelay: 30,
 				// After the last retry the message moves here instead of being
 				// deleted, and the consumer below marks its rows failed.
-				deadLetterQueue: "learn-mcp-step-17-order-imports-dlq",
+				deadLetterQueue: "learn-mcp-step-18-order-imports-dlq",
 				// At most 2 consumer invocations at once. The docs suggest leaving
 				// this unset, but each invocation opens Neon connections through
 				// Hyperdrive, and a free Neon compute is small: a big import should
@@ -93,7 +99,7 @@ export default defineConfig({
 			// would sit for 4 days (24 hours on the free plan) and be deleted,
 			// and their import would never finish.
 			triggers.queue({
-				name: "learn-mcp-step-17-order-imports-dlq",
+				name: "learn-mcp-step-18-order-imports-dlq",
 				maxBatchSize: 10,
 				maxBatchTimeout: 5,
 				maxRetries: 3,
@@ -101,7 +107,7 @@ export default defineConfig({
 			// Events (step 15): "this company's outbox has something new", and one
 			// message per webhook to send.
 			triggers.queue({
-				name: "learn-mcp-step-17-sales-events",
+				name: "learn-mcp-step-18-sales-events",
 				maxBatchSize: 10,
 				// A short wait: an event is worth most when it is fresh.
 				maxBatchTimeout: 1,
@@ -109,12 +115,12 @@ export default defineConfig({
 				// match), after 30 s, 1, 2 and 4 minutes.
 				maxRetries: 4,
 				retryDelay: 30,
-				deadLetterQueue: "learn-mcp-step-17-sales-events-dlq",
+				deadLetterQueue: "learn-mcp-step-18-sales-events-dlq",
 				maxConcurrency: 2,
 			}),
 			// Only logs: the events themselves are safe in the outbox.
 			triggers.queue({
-				name: "learn-mcp-step-17-sales-events-dlq",
+				name: "learn-mcp-step-18-sales-events-dlq",
 				maxBatchSize: 10,
 				maxBatchTimeout: 5,
 				maxRetries: 3,
@@ -124,7 +130,7 @@ export default defineConfig({
 			// The deployed Worker's own origin, which Better Auth uses as its issuer and
 			// to build the /mcp resource URL. Not a secret. .dev.vars overrides it with
 			// http://localhost:8787 for npm run dev.
-			BETTER_AUTH_URL: bindings.text("https://learn-mcp-step-17.mohsinrazaai90.workers.dev"),
+			BETTER_AUTH_URL: bindings.text("https://learn-mcp-step-18.mohsinrazaai90.workers.dev"),
 			// Secrets: declared here so a deploy is refused while one is missing, never
 			// given a value here. Locally from .dev.vars; deployed with
 			// `npx cf workers secrets update <NAME>`, run by you in your own terminal.
@@ -133,13 +139,14 @@ export default defineConfig({
 			BETTER_AUTH_SECRET: bindings.secret(),
 			CONFIRMATION_KEY: bindings.secret(),
 			// Better Auth keeps users, sessions, companies and OAuth clients in D1, and
-			// nothing else. Step 17's own database: a second Worker with its own
+			// nothing else. Each step has its own database: a second Worker with its own
 			// BETTER_AUTH_SECRET can't sign tokens with another's keys, and the same
 			// company would have the same org_id, and so the same rows, in both steps.
 			// Its migrations live in ./migrations (D1 only; Neon's are in db/migrations).
 			// cf has no setting for that folder, so the auth:migrate scripts pass it:
 			//   npx cf d1 migrations apply <database-id> --dir migrations --local
 			// (cf writes to the REMOTE database unless you add --local.)
+			// STILL STEP 17'S DATABASE until step 18 gets its own (see the top).
 			AUTH_DB: bindings.d1({
 				name: "learn-mcp-step-17-auth",
 				id: "1c92ad0e-d99e-44ed-9647-b614ec42c7c1",
@@ -171,6 +178,7 @@ export default defineConfig({
 			// company_settings table in Neon, which stays the source of truth. Every key
 			// is built with tenantKey(), so it starts with org:<orgId>:. npm run dev and
 			// npm test use a local copy, never this one.
+			// STILL STEP 17'S NAMESPACE until step 18 gets its own (see the top).
 			SETTINGS: bindings.kv({ id: "e78e700ff8e14e9bba8e3ac0bfbd934f" }),
 			// Workers AI, for embeddings: env.AI.run("@cf/baai/bge-m3", { text: [...] })
 			// in src/embeddings.ts. No key or secret: the binding is the permission.
@@ -184,14 +192,14 @@ export default defineConfig({
 			// their counts, so it carries the step number. The limits must match
 			// REQUEST_LIMIT and SEARCH_LIMIT; test/limits.test.ts checks that, so keep
 			// each limiter on one line.
-			MCP_LIMITER: bindings.rateLimit({ namespace: "1701", simple: { limit: 120, period: 60 } }),
+			MCP_LIMITER: bindings.rateLimit({ namespace: "1801", simple: { limit: 120, period: 60 } }),
 			// The two search tools, which spend Workers AI on every call.
-			SEARCH_LIMITER: bindings.rateLimit({ namespace: "1702", simple: { limit: 30, period: 60 } }),
+			SEARCH_LIMITER: bindings.rateLimit({ namespace: "1802", simple: { limit: 30, period: 60 } }),
 			// The PRODUCER side of the two queues (steps 12 and 15):
 			// bulk_import_orders sends batches of up to 50 CSV rows, and events are
 			// sent through EVENT_QUEUE. Their consumers are under `triggers` above.
-			IMPORT_QUEUE: bindings.queue({ name: "learn-mcp-step-17-order-imports" }),
-			EVENT_QUEUE: bindings.queue({ name: "learn-mcp-step-17-sales-events" }),
+			IMPORT_QUEUE: bindings.queue({ name: "learn-mcp-step-18-order-imports" }),
+			EVENT_QUEUE: bindings.queue({ name: "learn-mcp-step-18-sales-events" }),
 			// Per-user state (step 11): the UserState Durable Object class in
 			// src/user-state.ts, exported from src/index.ts. One object per signed-in
 			// user in one company, named org:<orgId>:user:<userId> from the verified
@@ -200,7 +208,7 @@ export default defineConfig({
 			// (cf migrate suggests ctx.exports.UserState instead of this binding; we
 			// keep the binding, so src/ doesn't change.)
 			USER_STATE: bindings.durableObject({
-				worker: "learn-mcp-step-17",
+				worker: "learn-mcp-step-18",
 				exportName: "UserState",
 			}),
 			// Durable jobs (step 13): start_sales_report creates a run through
@@ -208,8 +216,8 @@ export default defineConfig({
 			// sends it the approval event. generate_sales_report (step 14) starts the
 			// same Workflow as an MCP task, whose task ID is that instance ID.
 			SALES_REPORT: bindings.workflow({
-				name: "learn-mcp-step-17-sales-report",
-				worker: "learn-mcp-step-17",
+				name: "learn-mcp-step-18-sales-report",
+				worker: "learn-mcp-step-18",
 				exportName: "SalesReportWorkflow",
 			}),
 		},
@@ -223,7 +231,7 @@ export default defineConfig({
 			// each finished step's result, so a run survives crashes and redeploys.
 			// The name is per account, like a queue's: it carries the step number.
 			// cf creates it on deploy; there is nothing to create beforehand.
-			SalesReportWorkflow: exports.workflow({ name: "learn-mcp-step-17-sales-report" }),
+			SalesReportWorkflow: exports.workflow({ name: "learn-mcp-step-18-sales-report" }),
 		},
 	},
 });

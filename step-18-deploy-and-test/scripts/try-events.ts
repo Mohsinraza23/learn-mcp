@@ -28,7 +28,7 @@ import { startReceiver, webhookHandler, type ReceivedEvent } from "./webhook-rec
 const args = process.argv.slice(2);
 const option = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 
-const base = new URL(option("--url") ?? "https://learn-mcp-step-17.mohsinrazaai90.workers.dev").origin;
+const base = new URL(option("--url") ?? "https://learn-mcp-step-18.mohsinrazaai90.workers.dev").origin;
 const webhook = args.includes("--webhook");
 const trigger = option("--trigger");
 const customer = option("--customer") ?? "bilal.ahmed@example.com";

@@ -17,7 +17,7 @@ export interface AuthConfig {
   // when deployed.
   secret: string;
   // The Worker's own origin, e.g. http://localhost:8787 or
-  // https://learn-mcp-step-17.<subdomain>.workers.dev. No trailing slash.
+  // https://learn-mcp-step-18.<subdomain>.workers.dev. No trailing slash.
   baseURL: string;
 }
 

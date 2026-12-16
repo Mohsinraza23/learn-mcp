@@ -11,10 +11,10 @@ Three records say what this server did. They answer different questions.
 Logs and traces are turned on in `cloudflare.config.ts` under `observability`, and every request is kept (a sampling rate of 1). To watch logs live, run this in the step folder:
 
 ```powershell
-npx cf observability tail --worker learn-mcp-step-17
+npx cf observability tail --worker learn-mcp-step-18
 ```
 
-The step README's `npx cf observability tail` and `npx cf o11y telemetry query` read the same data with the newer Cloudflare CLI, which this step doesn't have installed.
+`npx cf o11y telemetry query` reads the same stored events from the command line (step 18 runs on the Cloudflare CLI, `cf`).
 
 ## Start here
 

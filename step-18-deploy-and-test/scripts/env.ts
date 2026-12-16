@@ -1,4 +1,4 @@
-// Reads a Neon connection string from step-17-testing-and-observability/.env, for
+// Reads a Neon connection string from step-18-deploy-and-test/.env, for
 // the scripts and the test setup that run in Node. .env is git-ignored, and
 // .env.example shows what goes in it. The deployed Worker never reads this
 // file: it reaches Neon through its Hyperdrive binding. Locally, the Cloudflare
@@ -39,7 +39,7 @@ export function readDatabaseUrl(name: DatabaseUrlName): URL {
     loaded = true;
   }
   const value = process.env[name]?.trim();
-  const howToFix = `Open step-17-testing-and-observability/.env (copy .env.example if it doesn't exist) and paste the connection string after ${name}=. See the comments in .env.example for which branch and which kind of string.`;
+  const howToFix = `Open step-18-deploy-and-test/.env (copy .env.example if it doesn't exist) and paste the connection string after ${name}=. See the comments in .env.example for which branch and which kind of string.`;
   if (!value || value.includes("<") || value.includes("replace-with")) {
     throw new MigrationError(`${name} is not set yet. ${howToFix}`);
   }
@@ -64,13 +64,13 @@ export function readDatabaseUrl(name: DatabaseUrlName): URL {
   if (name === "STEP15_DATABASE_URL") {
     if (!hostOf(process.env.STEP14_DATABASE_HOST)) {
       throw new MigrationError(
-        "STEP14_DATABASE_HOST is missing from step-17-testing-and-observability/.env, so this can't check that STEP15_DATABASE_URL isn't step 14's branch, and nothing was run. Add the host name of the step-14 branch (the part between @ and the next / in its connection string).",
+        "STEP14_DATABASE_HOST is missing from step-18-deploy-and-test/.env, so this can't check that STEP15_DATABASE_URL isn't step 14's branch, and nothing was run. Add the host name of the step-14 branch (the part between @ and the next / in its connection string).",
       );
     }
     const same = OTHER_BRANCHES.find((other) => hostOf(process.env[other]) === url.hostname);
     if (same) {
       throw new MigrationError(
-        `STEP15_DATABASE_URL points at the same Neon branch as ${same}, not at step-15, so nothing was run. In the Neon console choose the branch step-15, the owner role and the database neondb, turn Connection pooling off, and paste that string after STEP15_DATABASE_URL= in step-17-testing-and-observability/.env. Then save the file.`,
+        `STEP15_DATABASE_URL points at the same Neon branch as ${same}, not at step-15, so nothing was run. In the Neon console choose the branch step-15, the owner role and the database neondb, turn Connection pooling off, and paste that string after STEP15_DATABASE_URL= in step-18-deploy-and-test/.env. Then save the file.`,
       );
     }
   }
@@ -103,7 +103,7 @@ export function readWorkersAiSetting(name: WorkersAiSettingName): string {
   const value = process.env[name]?.trim();
   if (!value || value.includes("<")) {
     throw new MigrationError(
-      `${name} is not set yet. Open step-17-testing-and-observability/.env and paste it after ${name}= (the account ID from the Cloudflare dashboard, or the Workers AI API token). Or run with --test-embedder to embed without Workers AI.`,
+      `${name} is not set yet. Open step-18-deploy-and-test/.env and paste it after ${name}= (the account ID from the Cloudflare dashboard, or the Workers AI API token). Or run with --test-embedder to embed without Workers AI.`,
     );
   }
   return value;
