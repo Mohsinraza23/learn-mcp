@@ -11,23 +11,20 @@ import { MigrationError } from "./migrator.ts";
 
 const ENV_FILE = join(dirname(fileURLToPath(import.meta.url)), "..", ".env");
 
-// The first two sign in as the owner role. The third signs in as the
-// stockroom_app connector role on step-08-dev, as Hyperdrive does in production.
+// The first three sign in as the owner role, each on its own branch:
+// step-08-dev (first Neon project) and step-18-staging and step-18-production
+// (project learn-mcp-2). The last signs in as the stockroom_app connector role
+// on step-08-dev, as Hyperdrive does when deployed.
 export type DatabaseUrlName =
   | "DEV_DATABASE_URL"
-  | "STEP15_DATABASE_URL"
+  | "STAGING_DATABASE_URL"
+  | "PRODUCTION_DATABASE_URL"
   | "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE";
 
-// The other branches this .env names. STEP15_DATABASE_URL must not point at any
-// of them: step 14 is live on the step-14 branch and steps 10 to 13 on the
-// step-10 branch (STEP11 to STEP13 all hold its string), and a migration, seed
-// or password reset meant for steps 15 to 17 would change it under them.
-//
-// STEP14_DATABASE_HOST is only step 14's host name, with no user or password:
-// enough to recognise the branch, and no use for connecting to it. Pasting step
-// 14's string again is the easiest mistake to make here, so without this line
-// nothing runs on STEP15_DATABASE_URL at all.
-const OTHER_BRANCHES = ["STEP14_DATABASE_HOST", "STEP13_DATABASE_URL", "STEP12_DATABASE_URL", "STEP11_DATABASE_URL", "DEV_DATABASE_URL"] as const;
+// The three owner strings must reach three different branches. Equal hosts mean
+// the same branch, so a string pasted twice is refused here, before connecting;
+// scripts/neon-branch.ts then checks the project and branch IDs themselves.
+const OWNER_STRINGS = ["DEV_DATABASE_URL", "STAGING_DATABASE_URL", "PRODUCTION_DATABASE_URL"] as const;
 
 let loaded = false;
 
@@ -61,24 +58,14 @@ export function readDatabaseUrl(name: DatabaseUrlName): URL {
       `${name} is a pooled connection string (its host contains -pooler). Use the direct one: in the Neon console's Connect dialog, turn Connection pooling off and copy the string again.`,
     );
   }
-  if (name === "STEP15_DATABASE_URL") {
-    if (!hostOf(process.env.STEP14_DATABASE_HOST)) {
-      throw new MigrationError(
-        "STEP14_DATABASE_HOST is missing from step-18-deploy-and-test/.env, so this can't check that STEP15_DATABASE_URL isn't step 14's branch, and nothing was run. Add the host name of the step-14 branch (the part between @ and the next / in its connection string).",
-      );
-    }
-    const same = OTHER_BRANCHES.find((other) => hostOf(process.env[other]) === url.hostname);
-    if (same) {
-      throw new MigrationError(
-        `STEP15_DATABASE_URL points at the same Neon branch as ${same}, not at step-15, so nothing was run. In the Neon console choose the branch step-15, the owner role and the database neondb, turn Connection pooling off, and paste that string after STEP15_DATABASE_URL= in step-18-deploy-and-test/.env. Then save the file.`,
-      );
-    }
+  const same = OWNER_STRINGS.find((other) => other !== name && hostOf(process.env[other]) === url.hostname);
+  if (same && (OWNER_STRINGS as readonly string[]).includes(name)) {
+    throw new MigrationError(`${name} and ${same} in .env reach the same Neon branch, so nothing was run. Each needs its own branch's owner string. ${howToFix}`);
   }
   return url;
 }
 
 // A Neon host names one branch's compute, so equal hosts mean the same branch.
-// Takes a connection string, or a host name on its own (STEP14_DATABASE_HOST).
 function hostOf(value: string | undefined): string | null {
   const text = value?.trim();
   if (!text || text.includes("<")) return null;

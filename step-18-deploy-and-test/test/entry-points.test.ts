@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { createExecutionContext, createMessageBatch, createScheduledController, getQueueResult, waitOnExecutionContext } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import cloudflareConfig from "../cloudflare.config.ts?raw";
+import { ENVIRONMENTS, QUEUE_SUFFIXES, queueName } from "../environments";
 import type { EventMessage } from "../src/events/messages";
 import { SWEEP_IDENTITY } from "../src/events/publisher";
 import { DEAD_LETTER_REASON } from "../src/imports/consumer";
@@ -22,7 +23,11 @@ import { copyCompanyData, deleteCompanyData } from "./seed";
 type User = Awaited<ReturnType<typeof connectNewUser>>;
 
 // The names Cloudflare will really use, from the config that is deployed.
-const consumerQueues = [...cloudflareConfig.matchAll(/triggers\.queue\(\{\s*name:\s*"([^"]+)"/g)].map((m) => m[1] ?? "");
+// The config consumes one queue per triggers.queue() entry, named with
+// queueName(environment, "<suffix>"); environments.ts gives each environment's
+// prefix. These tests run as dev, so they deliver to dev's queue names.
+const consumerSuffixes = [...cloudflareConfig.matchAll(/triggers\.queue\(\{\s*name:\s*queueName\(environment, "([^"]+)"\)/g)].map((m) => m[1] ?? "");
+const consumerQueues = consumerSuffixes.map((suffix) => `${ENVIRONMENTS.dev.queuePrefix}${suffix}`);
 const queueEndingIn = (end: string): string => {
   const name = consumerQueues.find((q) => q.endsWith(end));
   if (!name) throw new Error(`cloudflare.config.ts has no consumer for a queue ending in ${end}`);
@@ -59,7 +64,13 @@ const orderExists = async (ref: string) => (await ownerRows("SELECT 1 FROM sales
 
 describe("queue(): each queue in cloudflare.config.ts reaches its own consumer", () => {
   it("has exactly the four consumers this file checks", () => {
-    expect(consumerQueues.map((q) => q.replace(/^learn-mcp-step-\d\d/, "")).sort()).toEqual(["-order-imports", "-order-imports-dlq", "-sales-events", "-sales-events-dlq"]);
+    expect([...consumerSuffixes].sort()).toEqual(["-order-imports", "-order-imports-dlq", "-sales-events", "-sales-events-dlq"]);
+  });
+
+  it("gives every environment its own four queues and its own Workflow", () => {
+    const names = Object.values(ENVIRONMENTS).flatMap((environment) => QUEUE_SUFFIXES.map((suffix) => queueName(environment, suffix)));
+    expect(new Set(names).size).toBe(3 * 4);
+    expect(new Set(Object.values(ENVIRONMENTS).map((environment) => environment.workflowName)).size).toBe(3);
   });
 
   it("order-imports: writes the order", async () => {

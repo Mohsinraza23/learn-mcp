@@ -3,7 +3,8 @@
 // password" for it in the Neon console.
 //
 //   npm run db:connector:prime:dev      on the step-08-dev branch
-//   npm run db:connector:prime:step17   on the step-15 branch
+//   npm run db:connector:prime:staging     on step-18-staging (learn-mcp-2)
+//   npm run db:connector:prime:production  on step-18-production (learn-mcp-2)
 //
 // Why two steps: Neon's console can only reset the password of a role that
 // already has one, and a password set with SQL is kept in the database's
@@ -15,6 +16,7 @@
 // Runs as the owner role, from the owner's connection string in .env.
 import { randomBytes } from "node:crypto";
 import { newClient } from "../src/db.ts";
+import { checkNeonBranch } from "./neon-branch.ts";
 import { describeTarget, readDatabaseUrl, type DatabaseUrlName } from "./env.ts";
 import { MigrationError } from "./migrator.ts";
 
@@ -22,7 +24,8 @@ const ROLE = "stockroom_app";
 
 const TARGETS: Record<string, { variable: DatabaseUrlName; branch: string }> = {
   dev: { variable: "DEV_DATABASE_URL", branch: "step-08-dev" },
-  step17: { variable: "STEP15_DATABASE_URL", branch: "step-15" },
+  staging: { variable: "STAGING_DATABASE_URL", branch: "step-18-staging" },
+  production: { variable: "PRODUCTION_DATABASE_URL", branch: "step-18-production" },
 };
 
 const args = process.argv.slice(2);
@@ -40,6 +43,8 @@ if (!target) {
     const client = newClient(url.toString(), "setting the connector's first password");
     await client.connect();
     try {
+      // Inside the try, so a refused branch still closes the connection.
+      await checkNeonBranch(client, targetName ?? "");
       const found = await client.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [ROLE]);
       if (found.rowCount === 0) {
         throw new MigrationError(

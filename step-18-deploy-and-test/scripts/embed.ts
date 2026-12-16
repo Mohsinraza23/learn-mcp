@@ -6,7 +6,8 @@
 //   npm run embed:dev -- --org <ID> --from harbor|cedar [--binding TENANT_DB_ENTERPRISE]
 //                                     one real company (seeded before step 8),
 //                                     in the database its tier uses
-//   npm run embed:step17 ...          the same on the step-15 branch, before you deploy
+//   npm run embed:staging ...         the same on step-18-staging, before you deploy
+//   npm run embed:production ...      the same on step-18-production
 //   add --test-embedder               embed with the test embedder: no network
 //
 // It calls bge-m3 on Workers AI through the REST API with WORKERS_AI_ACCOUNT_ID
@@ -16,6 +17,7 @@
 // safe and cheap to run again. Like the migrations, there is no default
 // branch: you always name the one you mean.
 import { newClient } from "../src/db.ts";
+import { checkNeonBranch } from "./neon-branch.ts";
 import { type Embedder, testEmbedder, workersAiRestEmbedder } from "../src/embeddings.ts";
 import { TENANT_DATABASES } from "../src/tenant-databases.ts";
 import { describeTarget, readDatabaseUrl, readWorkersAiSetting, withDatabase, type DatabaseUrlName } from "./env.ts";
@@ -24,7 +26,8 @@ import { DEMO_POLICY_SETS, loadCompanyPolicies, POLICY_SETS, type PolicySet } fr
 
 const TARGETS: Record<string, { variable: DatabaseUrlName; branch: string }> = {
   dev: { variable: "DEV_DATABASE_URL", branch: "step-08-dev" },
-  step17: { variable: "STEP15_DATABASE_URL", branch: "step-15" },
+  staging: { variable: "STAGING_DATABASE_URL", branch: "step-18-staging" },
+  production: { variable: "PRODUCTION_DATABASE_URL", branch: "step-18-production" },
 };
 const FROM: Record<string, { set: PolicySet; demo: string }> = {
   harbor: { set: "harbor", demo: "demo-harbor-supply" },
@@ -81,6 +84,8 @@ if (!target) {
       const client = newClient(job.url, "loading policies", { queryTimeoutMs: 60_000 });
       await client.connect();
       try {
+        // Inside the try, so a refused branch still closes the connection.
+        await checkNeonBranch(client, option("--target") ?? "");
         const result = await loadCompanyPolicies(client, job.orgId, job.set, embedder, { descriptionsFrom: job.descriptionsFrom });
         for (const d of result.documents) {
           console.log(`  ${d.changed ? "embedded " : "unchanged"}  ${d.documentId} (${d.passages} passage(s))`);

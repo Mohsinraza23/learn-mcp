@@ -19,7 +19,6 @@ export default async function setup(): Promise<() => Promise<void>> {
   const name = process.env.LEARN_MCP_TEST_DATABASE;
   if (!name || !isTestDatabaseName(name)) throw new Error("vitest.config.ts did not pick a valid test database name.");
   const names = [name, enterpriseTestDatabaseName(name)];
-  refuseStep15Branch(devUrl);
   requireConnectorOnDevBranch(devUrl);
 
   // An admin connection to the dev branch's own database, used only to create
@@ -78,26 +77,14 @@ async function dropLeftovers(admin: ReturnType<typeof newClient>): Promise<void>
   }
 }
 
-// A second guard on top of using DEV_DATABASE_URL: if .env points both names
-// at the same Neon endpoint, the dev string is probably the production (step-15 branch) one pasted
-// twice, and tests must never create databases on the branch being graded.
-function refuseStep15Branch(devUrl: URL): void {
-  let step15: URL;
-  try {
-    step15 = readDatabaseUrl("STEP15_DATABASE_URL");
-  } catch {
-    return; // Not filled in yet, so there is nothing to compare.
-  }
-  if (step15.hostname === devUrl.hostname) {
-    throw new Error(
-      "DEV_DATABASE_URL and STEP15_DATABASE_URL in .env point at the same Neon branch. Tests only run on the step-08-dev branch: copy its direct connection string into DEV_DATABASE_URL.",
-    );
-  }
-}
+// No second guard here for staging and production: readDatabaseUrl refuses a
+// DEV_DATABASE_URL that reaches the same branch as STAGING_DATABASE_URL or
+// PRODUCTION_DATABASE_URL (scripts/env.ts), so tests never create databases on
+// a deployed environment's branch by mistake.
 
 // The connector string must be for the same branch as DEV_DATABASE_URL: the
 // test database is created there, and the Worker under test connects to it as
-// stockroom_app. A string from the step-15 branch (or anywhere else) is refused.
+// stockroom_app. A string from any other branch is refused.
 function requireConnectorOnDevBranch(devUrl: URL): void {
   const connector = readDatabaseUrl("CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE");
   if (connector.hostname !== devUrl.hostname) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import cloudflareConfig from "../cloudflare.config.ts?raw";
+import { ENVIRONMENTS } from "../environments";
 import { REQUEST_LIMIT, SEARCH_LIMIT } from "../src/rate-limit";
 import { askMcp, connectNewUser } from "./helpers";
 
@@ -53,9 +54,14 @@ describe("searches per user", () => {
 
 describe("the numbers", () => {
   it("in cloudflare.config.ts are the ones the messages give", () => {
-    const simple = (name: string) => new RegExp(`${name}: bindings\\.rateLimit\\(\\{ namespace: "\\d+", simple: \\{ limit: (\\d+), period: (\\d+) \\} \\}\\)`).exec(cloudflareConfig)?.slice(1).map(Number);
+    const simple = (name: string) => new RegExp(`${name}: bindings\\.rateLimit\\(\\{ namespace: environment\\.rateLimitNamespaces\\.\\w+, simple: \\{ limit: (\\d+), period: (\\d+) \\} \\}\\)`).exec(cloudflareConfig)?.slice(1).map(Number);
     expect(simple("MCP_LIMITER")).toEqual([REQUEST_LIMIT.calls, REQUEST_LIMIT.periodSeconds]);
     expect(simple("SEARCH_LIMITER")).toEqual([SEARCH_LIMIT.calls, SEARCH_LIMIT.periodSeconds]);
+  });
+
+  it("count each environment separately: no two limiters share a namespace", () => {
+    const namespaces = Object.values(ENVIRONMENTS).flatMap((environment) => [environment.rateLimitNamespaces.mcp, environment.rateLimitNamespaces.search]);
+    expect(new Set(namespaces).size).toBe(namespaces.length);
   });
 });
 

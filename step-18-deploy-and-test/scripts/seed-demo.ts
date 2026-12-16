@@ -4,7 +4,8 @@
 //   npm run db:seed:dev -- --org <your organization ID>
 //   npm run db:seed:dev -- --org <ID> --from cedar --name "Cedar Lane (my copy)"
 //   npm run db:seed:dev -- --org <ID> --remove
-//   npm run db:seed:step17 -- --org <ID>      the same, on the step-15 branch
+//   npm run db:seed:staging -- --org <ID>     the same, on step-18-staging
+//   npm run db:seed:production -- --org <ID>  the same, on step-18-production
 //
 // --from harbor (the default) copies Harbor Street Supplies; --from cedar
 // copies Cedar Lane Grocers. Your organization ID is the "id" column of the
@@ -19,6 +20,7 @@
 // Like the migrations, there is no default branch: you always name the one
 // you mean.
 import { newClient } from "../src/db.ts";
+import { checkNeonBranch } from "./neon-branch.ts";
 import { TENANT_DATABASES } from "../src/tenant-databases.ts";
 import { copyDemoCompany, removeCompanyData, SeedError, type DemoCompany } from "./demo-data.ts";
 import { describeTarget, readDatabaseUrl, withDatabase, type DatabaseUrlName } from "./env.ts";
@@ -26,7 +28,8 @@ import { MigrationError } from "./migrator.ts";
 
 const TARGETS: Record<string, { variable: DatabaseUrlName; branch: string }> = {
   dev: { variable: "DEV_DATABASE_URL", branch: "step-08-dev" },
-  step17: { variable: "STEP15_DATABASE_URL", branch: "step-15" },
+  staging: { variable: "STAGING_DATABASE_URL", branch: "step-18-staging" },
+  production: { variable: "PRODUCTION_DATABASE_URL", branch: "step-18-production" },
 };
 const SOURCES: Record<string, { orgId: DemoCompany; name: string }> = {
   harbor: { orgId: "demo-harbor-supply", name: "Harbor Street Supplies (demo copy)" },
@@ -63,6 +66,8 @@ if (bindingName !== undefined && !dedicated) {
     const client = newClient(url.toString(), "seeding demo data");
     await client.connect();
     try {
+      // Inside the try, so a refused branch still closes the connection.
+      await checkNeonBranch(client, option("--target") ?? "");
       if (remove) {
         const removed = await removeCompanyData(client, orgId);
         console.log(`Removed ${removed.sales} sale(s), ${removed.lines} line(s) and ${removed.flatRows} spreadsheet row(s) from ${orgId}.`);

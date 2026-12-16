@@ -11,7 +11,7 @@ const read = <R extends Record<string, unknown>>(sql: string, values?: unknown[]
   database.forTenant(TENANT, (query) => query<R>(sql, values));
 
 describe("the Neon connection", () => {
-  it("reaches this run's own test database, never the step-15 (production) branch's", async () => {
+  it("reaches this run's own test database, never a deployed environment's branch", async () => {
     expect(await read("SELECT current_database() AS name")).toEqual([{ name: env.TEST_DATABASE_NAME }]);
   });
 

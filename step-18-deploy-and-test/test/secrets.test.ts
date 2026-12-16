@@ -6,7 +6,7 @@ import { copyCompanyData, deleteCompanyData } from "./seed";
 // SECURITY.md R8 and R5: no secret is written in the code, and none comes out
 // of the running server in a log line, an error or a result.
 
-const sources = import.meta.glob<string>(["../src/**/*.ts", "../scripts/*.ts", "../widgets/**/*.{ts,tsx}", "../cloudflare.config.ts", "../vite.config.ts", "../package.json", "../.dev.vars.example", "../.env.example", "../*.md"], {
+const sources = import.meta.glob<string>(["../src/**/*.ts", "../scripts/*.ts", "../widgets/**/*.{ts,tsx}", "../cloudflare.config.ts", "../environments.ts", "../vite.config.ts", "../package.json", "../.dev.vars.example", "../.env.example", "../*.md"], {
   query: "?raw",
   import: "default",
   eager: true,

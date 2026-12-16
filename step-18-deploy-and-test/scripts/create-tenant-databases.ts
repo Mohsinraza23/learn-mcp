@@ -3,7 +3,8 @@
 // npm run db:migrate:all:<branch> to give it every migration.
 //
 //   npm run db:tenant-dbs:create:dev      on the step-08-dev branch
-//   npm run db:tenant-dbs:create:step17   on the step-15 branch
+//   npm run db:tenant-dbs:create:staging     on step-18-staging (learn-mcp-2)
+//   npm run db:tenant-dbs:create:production  on step-18-production (learn-mcp-2)
 //
 // On the free plan an enterprise company's database is a second database on
 // the same Neon branch. In production it should be the database of the
@@ -12,12 +13,14 @@
 //
 // It only ever creates; it never drops a database.
 import { newClient } from "../src/db.ts";
+import { checkNeonBranch } from "./neon-branch.ts";
 import { DATABASE_NAME, TENANT_DATABASES } from "../src/tenant-databases.ts";
 import { describeTarget, readDatabaseUrl, type DatabaseUrlName } from "./env.ts";
 
 const TARGETS: Record<string, { variable: DatabaseUrlName; branch: string }> = {
   dev: { variable: "DEV_DATABASE_URL", branch: "step-08-dev" },
-  step17: { variable: "STEP15_DATABASE_URL", branch: "step-15" },
+  staging: { variable: "STAGING_DATABASE_URL", branch: "step-18-staging" },
+  production: { variable: "PRODUCTION_DATABASE_URL", branch: "step-18-production" },
 };
 
 const args = process.argv.slice(2);
@@ -33,6 +36,8 @@ if (!target) {
   const client = newClient(url.toString(), "creating tenant databases");
   await client.connect();
   try {
+    // Inside the try, so a refused branch still closes the connection.
+    await checkNeonBranch(client, targetName ?? "");
     for (const { binding, database } of TENANT_DATABASES) {
       // A database name can't be a query parameter, so it is checked first.
       if (!DATABASE_NAME.test(database)) throw new Error(`${database} is not a safe database name.`);

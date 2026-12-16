@@ -4,10 +4,11 @@
 //
 //   npm run db:set-tier:dev -- --org <ID> --tier dedicated --binding TENANT_DB_ENTERPRISE
 //   npm run db:set-tier:dev -- --org <ID> --tier shared
-//   npm run db:set-tier:step17 -- ...       the same, for the deployed Worker
+//   npm run db:set-tier:staging -- ...      the same, for the staging Worker
+//   npm run db:set-tier:production -- ...   the same, for the production Worker
 //
 // :dev writes the local D1 that `npm run dev` uses (which talks to step-08-dev);
-// :step17 writes the remote D1 that the deployed Worker uses (learn-mcp-step-17-auth).
+// :staging and :production write the remote D1 of that environment's Worker.
 //
 // It moves NO data. Before pointing a company with data at another database,
 // copy its rows there and check them (TENANCY.md, section 2, "the move"), or
@@ -18,7 +19,7 @@ import { TENANT_DATABASES } from "../src/tenant-databases.ts";
 import { d1Copy, d1Execute, ORG_ID, sqlText } from "./d1.ts";
 import { MigrationError } from "./migrator.ts";
 
-const TARGETS = ["dev", "step17"];
+const TARGETS = ["dev", "staging", "production"];
 
 const args = process.argv.slice(2);
 const option = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);

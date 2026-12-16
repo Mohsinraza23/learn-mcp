@@ -2,7 +2,7 @@
 // they can accept an invitation (TENANCY.md, section 4, "Invitations").
 //
 //   npm run auth:verify-email:dev -- --email person@example.com
-//   npm run auth:verify-email:step17 -- --email person@example.com
+//   npm run auth:verify-email:staging -- --email person@example.com (or :production)
 //
 // This server sends no email, so it can't verify an address itself. Run this
 // only after confirming, outside Stockroom, that the person really holds that
@@ -11,7 +11,7 @@
 import { d1Copy, d1Execute, sqlText } from "./d1.ts";
 import { MigrationError } from "./migrator.ts";
 
-const TARGETS = ["dev", "step17"];
+const TARGETS = ["dev", "staging", "production"];
 const EMAIL = /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,185}\.[a-z]{2,63}$/;
 
 const args = process.argv.slice(2);

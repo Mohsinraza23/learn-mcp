@@ -5,7 +5,7 @@
 //                                   tenant database (src/tenant-databases.ts)
 //   npm run db:status:dev           what has run and what is pending; changes nothing
 //   npm run db:status:all:dev
-//   ...and the same with :step17 for the step-15 branch.
+//   ...and the same with :staging and :production for their branches in learn-mcp-2.
 //
 // --all migrates the databases one at a time and stops at the first that
 // fails, so no database is ever ahead of the shared one, and it prints where
@@ -15,6 +15,7 @@
 // There is no default branch on purpose: you always name the one you mean.
 // Runs in Node 24, which runs TypeScript directly (hence the .ts in imports).
 import { newClient } from "../src/db.ts";
+import { checkNeonBranch } from "./neon-branch.ts";
 import { TENANT_DATABASES } from "../src/tenant-databases.ts";
 import { d1Copy, d1Execute } from "./d1.ts";
 import { describeTarget, readDatabaseUrl, withDatabase, type DatabaseUrlName } from "./env.ts";
@@ -23,7 +24,8 @@ import { migrate, MigrationError, type MigrationFile } from "./migrator.ts";
 
 const TARGETS: Record<string, { variable: DatabaseUrlName; branch: string }> = {
   dev: { variable: "DEV_DATABASE_URL", branch: "step-08-dev" },
-  step17: { variable: "STEP15_DATABASE_URL", branch: "step-15" },
+  staging: { variable: "STAGING_DATABASE_URL", branch: "step-18-staging" },
+  production: { variable: "PRODUCTION_DATABASE_URL", branch: "step-18-production" },
 };
 
 const args = process.argv.slice(2);
@@ -63,6 +65,7 @@ async function migrateOne(label: string, url: URL, files: MigrationFile[]): Prom
   const client = newClient(url.toString(), "migrations", { queryTimeoutMs: 0 });
   try {
     await client.connect();
+    await checkNeonBranch(client, targetName ?? "");
   } catch (error) {
     if ((error as { code?: string }).code === "3D000") {
       throw new MigrationError(
@@ -86,7 +89,7 @@ async function migrateOne(label: string, url: URL, files: MigrationFile[]): Prom
 // Every database a tenants row names must be one this script migrates, or an
 // enterprise company could sit on a database that missed a migration. The
 // tenants registry lives in D1 (migrations/0002_tenants.sql): the local copy
-// for --target dev, the remote one for --target step17. Only read here.
+// for --target dev, the remote one for --target staging or production. Only read here.
 function checkTenantsRows(): void {
   const copy = d1Copy(targetName ?? "");
   const rows = d1Execute<{ binding: string; companies: number }>(
