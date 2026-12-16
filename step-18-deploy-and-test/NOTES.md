@@ -1,0 +1,56 @@
+# Step 18 notes: deploy and test
+
+My notes for step 18. The step's README is the bootcamp's and stays unchanged.
+
+## Environments
+
+| | dev | staging | production |
+|---|---|---|---|
+| Where | my computer only (`npm run dev`, `npm test`) | `learn-mcp-step-18-staging` | `learn-mcp-step-18` |
+| Neon | first project, branch `step-08-dev` | project learn-mcp-2, branch `step-18-staging` | project learn-mcp-2, branch `step-18-production` |
+| D1, KV, queues, Workflow | local copies | its own | its own |
+| Hourly cron | no | no | yes (cron triggers are limited per account on the free plan) |
+
+Everything that differs between them is in `environments.ts`. `cloudflare.config.ts` picks one with cf's `--mode`, and refuses to build or deploy staging or production while any of its IDs is missing. The scripts check the Neon project and branch IDs pinned there before they change anything.
+
+## Things I learned the hard way
+
+- **cf does not create queues on deploy.** The first staging deploy failed with `Queue "learn-mcp-step-18-staging-order-imports-dlq" does not exist`, and nothing was deployed. Each environment's four queues must exist before its first deploy: create the two dead-letter queues first, then the two main queues (`npx cf queues create --queue-name <name>`).
+- **The Workflow is the exception: the deploy creates it.** cf has no command to create a Workflow, only to start runs of one, and each existing Workflow belongs to the Worker whose deploy made it.
+- **Secrets can't be set before a Worker exists.** `cf workers secrets update` makes a new version of an existing Worker, and a first deploy without the two required secrets is refused. So the first deploy carries them: `npm run secrets:<environment>` makes two random values, passes them to `cf deploy --secrets-file secrets.first-deploy.env` as environment variables (the file holds names only), and checks afterwards that both are listed and `/mcp` answers 401. Nobody ever sees the values, and staging's differ from production's.
+- **cf's dry runs prove less than they seem.** `cf deploy --dry-run` passes with no secrets at all and shows `(hidden)` even for an empty value, so it can't show that a secret arrived. That's why the real run checks the deployed Worker.
+- **Windows PowerShell 5.1 breaks JSON in arguments.** It strips the double quotes from an argument it passes to a program, and `npx` goes through cmd.exe, which reads characters such as `& | ^ %` in a password as commands. `npm run hyperdrive:create -- <file>` reads the request file and starts cf without a shell.
+- **The root branch of learn-mcp-2 is called "production".** It is not the branch the production Worker uses (`step-18-production`). Check the branch picker says `step-18-…` before copying a string or resetting a password.
+
+## Setup log
+
+### Staging (done so far)
+
+1. Neon branch `step-18-staging` in learn-mcp-2 (from its root branch), owner string in `.env` as `STAGING_DATABASE_URL`, IDs pinned with `npm run neon:ids -- --target staging`.
+2. D1 `learn-mcp-step-18-staging-auth` (APAC), pinned, `npm run auth:migrate:staging`.
+3. `npm run db:tenant-dbs:create:staging`, `npm run db:migrate:all:staging` (16 migrations on both databases; the tenants check found 0 dedicated companies), `npm run db:connector:prime:staging`, then I reset the `stockroom_app` password in the Neon console.
+4. Hyperdrive `learn-mcp-step-18-staging-db` and `learn-mcp-step-18-staging-enterprise-db`, caching off, created by me with `npm run hyperdrive:create`, IDs pinned, the password removed from both request files afterwards.
+5. KV `learn-mcp-step-18-staging-settings`, pinned. `npm run build:staging` passes.
+6. Queues: `learn-mcp-step-18-staging-order-imports-dlq`, `-sales-events-dlq`, `-order-imports`, `-sales-events`.
+7. Next: the first deploy with its secrets, `npm run secrets:staging`.
+
+### Production (to do, in this order)
+
+1. D1 `learn-mcp-step-18-auth`, pin its ID, `npm run auth:migrate:production`. (Before step 3: `migrate:all` checks the tenants table in this D1.)
+2. `npm run db:tenant-dbs:create:production`
+3. `npm run db:migrate:all:production`
+4. `npm run db:connector:prime:production`, then reset `stockroom_app`'s password for `step-18-production` in the Neon console.
+5. Two Hyperdrive configs with `npm run hyperdrive:create`, pin both IDs, then put `PASTE-PASSWORD-HERE` back in both files.
+6. KV `learn-mcp-step-18-settings`, pin its ID.
+7. The four queues, dead-letter queues first: `learn-mcp-step-18-order-imports-dlq`, `learn-mcp-step-18-sales-events-dlq`, `learn-mcp-step-18-order-imports`, `learn-mcp-step-18-sales-events`.
+8. The first deploy with its secrets: `npm run secrets:production`.
+
+### Free-plan counts on the second Cloudflare account
+
+| Resource | Before step 18 | After staging | After production | Limit |
+|---|---|---|---|---|
+| D1 databases | 4 | 5 | 6 | 10 |
+| Hyperdrive configs | 4 | 6 | 8 | 10 |
+| Cron triggers | 3 | 3 | 4 | 5 (to confirm in Cloudflare's limits page) |
+
+Steps 19 and 20 will need Hyperdrive configs of their own, which goes past 10: plan for it before then.
