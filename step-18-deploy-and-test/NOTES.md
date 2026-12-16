@@ -32,18 +32,42 @@ Everything that differs between them is in `environments.ts`. `cloudflare.config
 4. Hyperdrive `learn-mcp-step-18-staging-db` and `learn-mcp-step-18-staging-enterprise-db`, caching off, created by me with `npm run hyperdrive:create`, IDs pinned, the password removed from both request files afterwards.
 5. KV `learn-mcp-step-18-staging-settings`, pinned. `npm run build:staging` passes.
 6. Queues: `learn-mcp-step-18-staging-order-imports-dlq`, `-sales-events-dlq`, `-order-imports`, `-sales-events`.
-7. Next: the first deploy with its secrets, `npm run secrets:staging`.
+7. First deploy with its secrets: `npm run secrets:staging` (run by me). Its own check passed: both secrets listed, `/mcp` answered 401.
 
-### Production (to do, in this order)
+### Staging on the account (checked 2026-12-17, read-only)
 
-1. D1 `learn-mcp-step-18-auth`, pin its ID, `npm run auth:migrate:production`. (Before step 3: `migrate:all` checks the tenants table in this D1.)
-2. `npm run db:tenant-dbs:create:production`
-3. `npm run db:migrate:all:production`
-4. `npm run db:connector:prime:production`, then reset `stockroom_app`'s password for `step-18-production` in the Neon console.
-5. Two Hyperdrive configs with `npm run hyperdrive:create`, pin both IDs, then put `PASTE-PASSWORD-HERE` back in both files.
-6. KV `learn-mcp-step-18-settings`, pin its ID.
-7. The four queues, dead-letter queues first: `learn-mcp-step-18-order-imports-dlq`, `learn-mcp-step-18-sales-events-dlq`, `learn-mcp-step-18-order-imports`, `learn-mcp-step-18-sales-events`.
-8. The first deploy with its secrets: `npm run secrets:production`.
+Live at https://learn-mcp-step-18-staging.mohsinrazaai90.workers.dev/mcp
+
+| Check | Result |
+|---|---|
+| Worker | `learn-mcp-step-18-staging` exists |
+| Secrets (names only) | `BETTER_AUTH_SECRET`, `CONFIRMATION_KEY` |
+| Workflow | `learn-mcp-step-18-staging-sales-report`, class `SalesReportWorkflow`, belongs to `learn-mcp-step-18-staging` (created by the deploy) |
+| `order-imports` | consumer `learn-mcp-step-18-staging`: batch 5, 3 retries, max 2 at once, dead letters to `-order-imports-dlq`; producer the same Worker |
+| `order-imports-dlq` | consumer `learn-mcp-step-18-staging`: batch 10, 3 retries |
+| `sales-events` | consumer `learn-mcp-step-18-staging`: batch 10, 4 retries, max 2 at once, dead letters to `-sales-events-dlq`; producer the same Worker |
+| `sales-events-dlq` | consumer `learn-mcp-step-18-staging`: batch 10, 3 retries |
+| `POST /mcp` without sign-in | 401, with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"` |
+| OAuth metadata | `resource` and `authorization_servers` both name the staging address |
+| Hourly cron | none in the built config. cf has no command to list a Worker's schedules, so check the dashboard's Triggers tab to confirm it on the account. |
+
+Every name above is staging's own: nothing is shared with steps 14 to 17 or with production.
+
+### Production (to do next session, in this order)
+
+Already done: the Neon branch `step-18-production` exists, its owner string is in `.env` as `PRODUCTION_DATABASE_URL`, and its project and branch IDs are pinned.
+
+1. **D1** `learn-mcp-step-18-auth` in APAC (6 of 10), and pin its ID in `environments.ts` (`production.authDb.id`). Claude creates it after my OK.
+2. `npm run auth:migrate:production`: the two D1 migrations. It must come before step 4, because `migrate:all` checks the tenants table in this D1.
+3. `npm run db:tenant-dbs:create:production`: creates `stockroom_enterprise`.
+4. `npm run db:migrate:all:production`: 16 migrations on both databases, then the tenants check (expect 0 companies).
+5. `npm run db:connector:prime:production`, then **I** reset `stockroom_app`'s password in the Neon console: project learn-mcp-2, branch **step-18-production** (not the root branch "production"), Roles. I keep the password only in my password manager.
+6. **Hyperdrive**: Claude writes `hyperdrive-production-main.json` and `hyperdrive-production-enterprise.json` with `PASTE-PASSWORD-HERE`. I paste the password, run `npm run hyperdrive:create -- <file> --dry-run`, then without `--dry-run`, put the placeholder back in both files, and give Claude only the two IDs. Claude count-checks the files and pins the IDs (8 of 10 configs).
+7. **KV** `learn-mcp-step-18-settings`, and pin its ID. Claude creates it after my OK.
+8. **Queues**, dead-letter queues first: `learn-mcp-step-18-order-imports-dlq`, `learn-mcp-step-18-sales-events-dlq`, `learn-mcp-step-18-order-imports`, `learn-mcp-step-18-sales-events`. Claude creates them after my OK.
+9. Claude runs `npm run build:production` (build only) and checks the output names only production's resources and has the hourly cron.
+10. **I** run `npm run secrets:production -- --dry-run`, then `npm run secrets:production` (the first deploy, with new secrets unlike staging's). It must end with both secrets listed and `/mcp` answering 401.
+11. Claude checks production on the account the same way as staging above, and records it here.
 
 ### Free-plan counts on the second Cloudflare account
 
