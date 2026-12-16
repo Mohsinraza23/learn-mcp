@@ -8,10 +8,10 @@ Three records say what this server did. They answer different questions.
 | **Traces** | The same page, **Traces** | 7 days | Where did the time go? |
 | **Audit log** | The `audit_log` table in Neon, read with the `list_audit_log` tool | until deleted | Who did what in this company? For the company's admins, not for debugging. |
 
-Logs and traces are turned on in `wrangler.jsonc` under `observability`, and every request is kept (a sampling rate of 1). To watch logs live, run this in the step folder:
+Logs and traces are turned on in `cloudflare.config.ts` under `observability`, and every request is kept (a sampling rate of 1). To watch logs live, run this in the step folder:
 
 ```powershell
-npx wrangler tail --format pretty
+npx cf observability tail --worker learn-mcp-step-17
 ```
 
 The step README's `npx cf observability tail` and `npx cf o11y telemetry query` read the same data with the newer Cloudflare CLI, which this step doesn't have installed.

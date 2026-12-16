@@ -1,8 +1,8 @@
 // Reads a Neon connection string from step-17-testing-and-observability/.env, for
 // the scripts and the test setup that run in Node. .env is git-ignored, and
 // .env.example shows what goes in it. The deployed Worker never reads this
-// file: it reaches Neon through its Hyperdrive binding. Locally, Wrangler
-// itself reads CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from
+// file: it reaches Neon through its Hyperdrive binding. Locally, the Cloudflare
+// CLI's local runtime reads CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from
 // here for npm run dev.
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -90,8 +90,8 @@ function hostOf(value: string | undefined): string | null {
 }
 
 // Workers AI settings for `npm run embed`, from the same git-ignored .env.
-// Named WORKERS_AI_* on purpose: Wrangler reads CLOUDFLARE_API_TOKEN from .env
-// (the deploy token for the account steps 14 to 17 use). This one may only run
+// Named WORKERS_AI_* on purpose: the Cloudflare CLI reads CLOUDFLARE_API_TOKEN
+// (the deploy token for the account steps 14 to 18 use). This one may only run
 // Workers AI, in whichever account it was made. Never printed.
 export type WorkersAiSettingName = "WORKERS_AI_ACCOUNT_ID" | "WORKERS_AI_API_TOKEN";
 

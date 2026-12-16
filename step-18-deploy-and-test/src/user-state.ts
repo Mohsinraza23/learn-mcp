@@ -117,8 +117,8 @@ export class UserState extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS rate_hits (at_ms INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS used_confirmations (nonce TEXT PRIMARY KEY, until_ms INTEGER NOT NULL);
     `);
-    // Adds its own tables the same way. A new table needs no new migration tag
-    // in wrangler.jsonc: those are only for new or renamed classes.
+    // Adds its own tables the same way. A new table needs no change to the
+    // class's export in cloudflare.config.ts: that is only for new or renamed classes.
     this.events = new SubscriptionStore(ctx.storage);
   }
 

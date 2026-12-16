@@ -13,7 +13,7 @@ type AuthDatabase = NonNullable<Parameters<typeof betterAuth>[0]["database"]>;
 export interface AuthConfig {
   database: AuthDatabase;
   // Signs session cookies and the OAuth flow's signed query, and encrypts the
-  // JWT signing keys stored in D1. From .dev.vars locally, a Wrangler secret
+  // JWT signing keys stored in D1. From .dev.vars locally, a Worker secret
   // when deployed.
   secret: string;
   // The Worker's own origin, e.g. http://localhost:8787 or
@@ -44,7 +44,7 @@ export function assertStrongSecret(secret: unknown): asserts secret is string {
   if (typeof secret !== "string" || secret.length < 32 || secret === EXAMPLE_SECRET) {
     throw new Error(
       "BETTER_AUTH_SECRET is missing, too short (under 32 characters) or still the example value. " +
-        "Generate one as shown in .dev.vars.example and set it in .dev.vars, or with `npx wrangler secret put BETTER_AUTH_SECRET` when deployed.",
+        "Generate one as shown in .dev.vars.example and set it in .dev.vars, or with `npx cf workers secrets update BETTER_AUTH_SECRET` when deployed.",
     );
   }
 }
@@ -197,7 +197,7 @@ export function createAuth({ database, secret, baseURL }: AuthConfig) {
         metadataProfile: "mcp-2026-07-28",
         // Only fetch documents from the hosts on our allowlist.
         isMetadataDocumentUrlAllowed: (clientIdUrl) => isAllowedCimdUrl(clientIdUrl),
-        // A line in the logs (npx wrangler tail) each time a new app connects.
+        // A line in the logs (npx cf observability tail) each time a new app connects.
         onClientCreated: ({ client }) => {
           console.log("CIMD client registered", { clientId: client.clientId });
         },

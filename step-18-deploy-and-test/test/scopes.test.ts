@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createAuth } from "../src/auth/config";
 import { isToolName, STOCKROOM_SCOPES, TOOL_SCOPES } from "../src/scopes";
-import { askMcp, BASE, connectNewUser, RESOURCE } from "./helpers";
+import { askMcp, BASE, connectNewUser, RESOURCE, worker } from "./helpers";
 
 // SECURITY.md R5 and R6: a token does only what the user ticked. Every request
 // here goes through the whole Worker with a real token from its own sign-in.
@@ -22,8 +22,7 @@ describe("what a client is told to ask for", () => {
     expect(challengeOf(response)).toContain(`scope="${STOCKROOM_SCOPES.join(" ")}"`);
 
     const url = /resource_metadata="([^"]+)"/.exec(challengeOf(response))?.[1] ?? "";
-    const { exports } = await import("cloudflare:workers");
-    const metadata = (await (await exports.default.fetch(new Request(url))).json()) as { scopes_supported: string[]; resource: string };
+    const metadata = (await (await worker(new Request(url))).json()) as { scopes_supported: string[]; resource: string };
     expect(metadata.resource).toBe(RESOURCE);
     expect(metadata.scopes_supported).toEqual([...STOCKROOM_SCOPES]);
   });
@@ -83,8 +82,7 @@ describe("a read-only token", () => {
 
   it("can't hide a method it may not use behind another one in a batch", async () => {
     const user = await connectNewUser({ accept: OIDC });
-    const { exports } = await import("cloudflare:workers");
-    const response = await exports.default.fetch(
+    const response = await worker(
       new Request(RESOURCE, {
         method: "POST",
         headers: { Authorization: `Bearer ${user.accessToken}`, Accept: "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2025-11-25" },

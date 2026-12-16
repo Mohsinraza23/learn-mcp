@@ -78,7 +78,7 @@ export interface AiBinding {
   run(model: typeof WORKERS_AI_MODEL, input: { text: string[] }): Promise<unknown>;
 }
 
-// bge-m3 through the Worker's AI binding (wrangler.jsonc, "ai").
+// bge-m3 through the Worker's AI binding (cloudflare.config.ts, AI).
 export function workersAiEmbedder(ai: AiBinding): Embedder {
   return {
     model: WORKERS_AI_MODEL,
@@ -161,7 +161,7 @@ export function testEmbedder(): Embedder {
 }
 
 // The Worker's embedder: the test embedder when EMBEDDINGS is "test" (set by
-// vitest.config.ts, never in wrangler.jsonc), otherwise bge-m3 via the AI binding.
+// vitest.config.ts, never in cloudflare.config.ts), otherwise bge-m3 via the AI binding.
 export function embedderFor(env: { AI: AiBinding; EMBEDDINGS?: string }): Embedder {
   return env.EMBEDDINGS === "test" ? testEmbedder() : workersAiEmbedder(env.AI);
 }

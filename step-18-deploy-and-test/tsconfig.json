@@ -4,7 +4,7 @@
     "lib": ["ES2024"],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "types": ["./worker-configuration.d.ts", "node"],
+    "types": ["node"],
     "strict": true,
     "noEmit": true,
     "isolatedModules": true,
@@ -17,5 +17,7 @@
   },
   // The two test files that run in Node (the test database setup) are checked
   // here, with Node's types; test/tsconfig.json checks the rest of test/.
-  "include": ["src/**/*.ts", "scripts/**/*.ts", "test/global-setup.ts", "test/test-database.ts"]
+  // .cloudflare/types: the Env and runtime types `cf workers types` generates
+  // from cloudflare.config.ts (git-ignored, rebuilt by npm run typecheck).
+  "include": [".cloudflare/types/**/*.d.ts", "worker-env.ts", "cloudflare.config.ts", "vite.config.ts", "src/**/*.ts", "scripts/**/*.ts", "test/global-setup.ts", "test/test-database.ts"]
 }

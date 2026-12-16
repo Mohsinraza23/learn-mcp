@@ -11,7 +11,13 @@ export const RESOURCE = `${BASE}/mcp`;
 export const ALL_SCOPES = "openid profile email offline_access stockroom:read stockroom:write stockroom:admin";
 export const REDIRECT = "http://localhost:9999/callback";
 
-export const worker = (request: Request) => exports.default.fetch(request);
+// The Worker under test, through its own main module. cf's generated types
+// allow for a Worker without a default export; this one always has one.
+export const worker = (request: Request) => {
+  const main = exports.default;
+  if (!main) throw new Error("src/index.ts has no default export.");
+  return main.fetch(request);
+};
 
 // A random documentation address (2001:db8::/32), different in its first 64
 // bits, because Better Auth counts IPv6 rate limits per /64 network.

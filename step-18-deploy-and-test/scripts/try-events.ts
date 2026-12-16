@@ -16,9 +16,9 @@
 // owner or admin. The defaults are the Harbor demo copy's customer and product;
 // use --customer and --product for others.
 //
-// --webhook runs `wrangler tunnel quick-start`, which gives this computer a
-// random public https address until the script stops (Wrangler downloads
-// Cloudflare's cloudflared program the first time). Only the receiver in
+// --webhook runs `cf tunnels quick-start`, which gives this computer a
+// random public https address until the script stops (the Cloudflare CLI
+// downloads Cloudflare's cloudflared program the first time). Only the receiver in
 // scripts/webhook-receiver.ts is behind it, and it refuses unsigned requests.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -136,7 +136,7 @@ async function pollForever(): Promise<void> {
 let tunnel: ChildProcess | undefined;
 
 function openTunnel(port: number): Promise<string> {
-  const child = spawn(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "tunnel", "quick-start", `http://127.0.0.1:${port}`], { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["node_modules/cf/bin/cf", "tunnels", "quick-start", `http://127.0.0.1:${port}`], { stdio: ["ignore", "pipe", "pipe"] });
   tunnel = child;
   return new Promise((resolve, reject) => {
     let output = "";
@@ -195,7 +195,7 @@ let stopping = false;
 async function cleanUp(): Promise<void> {
   for (const subscription of subscribed.splice(0)) await rpc("events/unsubscribe", subscription).catch(() => console.log(`Could not unsubscribe from ${subscription.name}; it ends by itself within a day.`));
   if (tunnel?.pid) {
-    // Wrangler starts cloudflared as a child of its own, and on Windows
+    // cf starts cloudflared as a child of its own, and on Windows
     // stopping a parent leaves its children running.
     if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(tunnel.pid), "/T", "/F"], { stdio: "ignore" });
     else tunnel.kill("SIGINT");

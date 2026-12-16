@@ -48,7 +48,7 @@
 5. **Where the tier comes from.**
    - A `tenants` table (`org_id`, `tier`, `database_binding`) in the **D1 sign-in database**, beside Better Auth's `member` table, says which tier a company is on. (Prompt 4 first put it in Neon; see "Why the tenants registry lives in D1" below.)
    - No row means the shared tier.
-   - The binding name points to a Hyperdrive binding in `wrangler.jsonc`. A CHECK allows only `TENANT_DB_*` names, so no table ever stores a connection string.
+   - The binding name points to a Hyperdrive binding in `cloudflare.config.ts`. A CHECK allows only `TENANT_DB_*` names, so no table ever stores a connection string.
 6. **Moving a company to the enterprise tier needs a written reason.** The reasons:
    - a contract that demands its own database, region or backups
    - a size that slows the others
@@ -149,7 +149,7 @@
 - **The scripts.**
   - `npm run db:tenant-dbs:create:<branch>` creates a missing dedicated database. It never drops one.
   - `npm run db:migrate:all:<branch>` and `db:status:all:<branch>` migrate the shared database and then each dedicated one. They stop at the first failure, then read D1's `tenants` table and refuse a binding that isn't in the registry.
-  - `npm run db:set-tier:<target>` writes a company's row in D1 through Wrangler: `:dev` the local D1 that `npm run dev` uses (which talks to step-07-dev), `:step07` the remote D1 of the deployed Worker. It checks the company exists and moves no data.
+  - `npm run db:set-tier:<target>` writes a company's row in D1 through the Cloudflare CLI: `:dev` the local D1 that `npm run dev` uses (which talks to step-07-dev), `:step07` the remote D1 of the deployed Worker. It checks the company exists and moves no data.
   - `npm run auth:migrate:dev` and `auth:migrate:step07` apply the D1 migrations, locally or remotely.
   - `db:seed:<branch> -- --binding TENANT_DB_ENTERPRISE` seeds a dedicated company's own database.
 - **Tool code is unchanged.** It still calls `database.forTenant(tenant, …)`. `src/sales/` mentions no tier, binding or Hyperdrive.

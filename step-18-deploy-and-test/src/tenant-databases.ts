@@ -7,14 +7,14 @@
 //
 // This file imports nothing, so both the Worker and Node can use it.
 //
-//   binding   the Hyperdrive binding in wrangler.jsonc, and the value a company's
+//   binding   the Hyperdrive binding in cloudflare.config.ts, and the value a company's
 //             row in D1's tenants table names (database_binding)
 //   database  the Postgres database's name on the branch. On the free plan
 //             it is a second database on the same Neon branch; in production
 //             it should be the database of the company's own Neon project.
 //
 // Adding an enterprise company: add an entry here, a Hyperdrive binding of
-// the same name in wrangler.jsonc, create and migrate its database
+// the same name in cloudflare.config.ts, create and migrate its database
 // (npm run db:tenant-dbs:create:<branch>, then npm run db:migrate:all:<branch>),
 // and point its tenants row at the binding (npm run db:set-tier:<branch>).
 export const TENANT_DATABASES = [{ binding: "TENANT_DB_ENTERPRISE", database: "stockroom_enterprise" }] as const;

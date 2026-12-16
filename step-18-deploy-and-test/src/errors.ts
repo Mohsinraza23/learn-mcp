@@ -44,7 +44,7 @@ export interface ToolCallLog {
 }
 
 export function logToolCall(line: ToolCallLog): void {
-  // A failure goes to the error level, so it stands out in `npx wrangler tail`.
+  // A failure goes to the error level, so it stands out in `npx cf observability tail`.
   if (line.outcome === "failed") console.error(line);
   else console.log(line);
 }

@@ -102,7 +102,7 @@ async function call(token: string, name: string, args: Record<string, unknown> =
 }
 
 // Writes a company's tenants row in the test D1: what `npm run db:set-tier`
-// does through Wrangler.
+// does through the Cloudflare CLI.
 async function setTier(orgId: string, binding: string | null): Promise<void> {
   if (binding === null) {
     await env.AUTH_DB.prepare('DELETE FROM "tenants" WHERE "org_id" = ?1').bind(orgId).run();

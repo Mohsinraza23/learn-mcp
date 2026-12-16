@@ -31,10 +31,10 @@ import { consumeDeadLetters, consumeImportBatch } from "./imports/consumer";
 import { workflowRuns } from "./reports/runs";
 
 // The Durable Object class must be exported from the Worker's main module, so
-// the USER_STATE binding in wrangler.jsonc can find it.
+// the USER_STATE binding in cloudflare.config.ts can find it.
 export { UserState } from "./user-state";
 // The same for the Workflow class (step 13): the SALES_REPORT binding's
-// class_name in wrangler.jsonc names it.
+// exportName in cloudflare.config.ts names it.
 export { SalesReportWorkflow } from "./reports/workflow";
 
 // The runtime's tracer, for the custom spans (step 17, src/trace.ts). Every

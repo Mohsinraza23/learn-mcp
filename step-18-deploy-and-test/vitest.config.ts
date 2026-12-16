@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
 import { readDatabaseUrl } from "./scripts/env.ts";
 import { enterpriseTestDatabaseName, testDatabaseName, withDatabase } from "./test/test-database.ts";
 
-// Tests run inside the Workers runtime with the same wrangler.jsonc as
+// Tests run inside the Workers runtime with the same cloudflare.config.ts as
 // `npm run dev` and `npm run deploy`, so they use the same entry point and
 // compatibility date.
 export default defineConfig(async () => {
@@ -30,7 +30,7 @@ export default defineConfig(async () => {
   // on the same branch, made and migrated by global-setup.ts as well.
   const enterpriseDatabase = enterpriseTestDatabaseName(testDatabase);
   // The Workers test pool refuses to start when a Hyperdrive binding in
-  // wrangler.jsonc has no local connection string, even though `hyperdrives`
+  // cloudflare.config.ts has no local connection string, even though `hyperdrives`
   // below replaces it. HYPERDRIVE's comes from .env; this one is set here, to
   // the same test database the override uses, so tests never need a
   // TENANT_DB_ENTERPRISE line in .env (npm run dev still does).
@@ -39,7 +39,8 @@ export default defineConfig(async () => {
   return {
     plugins: [
       cloudflareTest({
-        wrangler: { configPath: "./wrangler.jsonc" },
+        // Read cloudflare.config.ts (evaluated in mode "test").
+        config: true,
         // No remote bindings in tests: the AI binding would otherwise need a
         // Cloudflare login and the network, and would spend the daily
         // allowance. Tests embed with the test embedder (EMBEDDINGS below).
@@ -60,7 +61,7 @@ export default defineConfig(async () => {
             // src/embeddings.ts embedderFor(): the deterministic test embedder.
             EMBEDDINGS: "test",
           },
-          // Replaces the bindings in wrangler.jsonc: in tests, each Hyperdrive
+          // Replaces the bindings in cloudflare.config.ts: in tests, each Hyperdrive
           // is a direct connection to one of the run's databases as the
           // connector role (one role for the whole branch, so one password).
           hyperdrives: {

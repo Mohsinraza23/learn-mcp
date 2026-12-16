@@ -4,7 +4,7 @@
     // Adds the types for `cloudflare:workers` and `cloudflare:test` in tests.
     "types": ["@cloudflare/vitest-plugin/types"]
   },
-  "include": ["./**/*.ts", "../worker-configuration.d.ts"],
+  "include": ["./**/*.ts", "../.cloudflare/types/**/*.d.ts", "../worker-env.ts"],
   // These run in Node, not the Workers runtime; ../tsconfig.json checks them.
   "exclude": ["./global-setup.ts", "./test-database.ts"]
 }

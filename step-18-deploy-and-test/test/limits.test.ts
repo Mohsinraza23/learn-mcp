@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import wrangler from "../wrangler.jsonc?raw";
+import cloudflareConfig from "../cloudflare.config.ts?raw";
 import { REQUEST_LIMIT, SEARCH_LIMIT } from "../src/rate-limit";
 import { askMcp, connectNewUser } from "./helpers";
 
@@ -52,8 +52,8 @@ describe("searches per user", () => {
 });
 
 describe("the numbers", () => {
-  it("in wrangler.jsonc are the ones the messages give", () => {
-    const simple = (name: string) => new RegExp(`"name": "${name}",\\s*"namespace_id": "\\d+",\\s*"simple": \\{ "limit": (\\d+), "period": (\\d+) \\}`).exec(wrangler)?.slice(1).map(Number);
+  it("in cloudflare.config.ts are the ones the messages give", () => {
+    const simple = (name: string) => new RegExp(`${name}: bindings\\.rateLimit\\(\\{ namespace: "\\d+", simple: \\{ limit: (\\d+), period: (\\d+) \\} \\}\\)`).exec(cloudflareConfig)?.slice(1).map(Number);
     expect(simple("MCP_LIMITER")).toEqual([REQUEST_LIMIT.calls, REQUEST_LIMIT.periodSeconds]);
     expect(simple("SEARCH_LIMITER")).toEqual([SEARCH_LIMIT.calls, SEARCH_LIMIT.periodSeconds]);
   });

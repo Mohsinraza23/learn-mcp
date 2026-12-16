@@ -1,18 +1,26 @@
 // Runs one SQL statement on the sign-in database (D1, binding AUTH_DB) through
-// Wrangler, for the operator scripts that run in Node. Which copy of D1 follows
-// the branch the script was given, so the Worker that reads it sees the change:
+// the Cloudflare CLI, for the operator scripts that run in Node. Which copy of D1
+// follows the branch the script was given, so the Worker that reads it sees the change:
 //   --target dev     the local D1 that `npm run dev` uses (it talks to step-08-dev)
 //   --target step17  the remote D1 that the deployed Worker uses (learn-mcp-step-17-auth)
 //
-// Wrangler is run with Node directly (no shell), so nothing in the SQL is ever
+// `cf d1 raw`, not `cf d1 query`: only raw has a local copy (--local). cf takes
+// the database ID, not the binding name, so it is read from cloudflare.config.ts.
+//
+// cf is run with Node directly (no shell), so nothing in the SQL is ever
 // read by a shell. Callers still check every value they put into the SQL.
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import config from "../cloudflare.config.ts";
 import { MigrationError } from "./migrator.ts";
 
 const STEP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
-const WRANGLER = join(STEP_DIR, "node_modules", "wrangler", "bin", "wrangler.js");
+const CF = join(STEP_DIR, "node_modules", "cf", "bin", "cf");
+// Optional in cf's types (cf can create the database on deploy); this step
+// always names its database, so a missing ID is a mistake in the config.
+const AUTH_DB_ID = config.worker.env.AUTH_DB.id ?? "";
+if (!AUTH_DB_ID) throw new MigrationError("cloudflare.config.ts gives AUTH_DB no database id.");
 
 export type D1Copy = "local" | "remote";
 
@@ -20,11 +28,14 @@ export function d1Copy(target: string): D1Copy {
   return target === "step17" ? "remote" : "local";
 }
 
+// What `cf d1 raw` prints: one entry per statement, each with its columns and
+// rows as arrays. Turned into one object per row, as the callers expect.
+type RawResult = { success: boolean; results?: { columns: string[]; rows: unknown[][] } };
+
 export function d1Execute<Row>(copy: D1Copy, sql: string): Row[] {
-  const result = spawnSync(process.execPath, [WRANGLER, "d1", "execute", "AUTH_DB", `--${copy}`, "--json", "--command", sql], {
-    cwd: STEP_DIR,
-    encoding: "utf8",
-  });
+  const args = [CF, "d1", "raw", AUTH_DB_ID, "--sql", sql];
+  if (copy === "local") args.push("--local");
+  const result = spawnSync(process.execPath, args, { cwd: STEP_DIR, encoding: "utf8" });
   const output = `${result.stdout ?? ""}`;
   const start = output.indexOf("[");
   if (result.status !== 0 || start === -1) {
@@ -32,10 +43,13 @@ export function d1Execute<Row>(copy: D1Copy, sql: string): Row[] {
     const hint = /no such table: (tenants|member)/.test(said)
       ? ` The ${copy} sign-in database is missing a migration: run npm run auth:migrate:${copy === "local" ? "dev" : "step17"} first.`
       : "";
-    throw new MigrationError(`The ${copy} D1 sign-in database refused the query.${hint}\nWrangler said: ${said}`);
+    throw new MigrationError(`The ${copy} D1 sign-in database refused the query.${hint}\nThe Cloudflare CLI said: ${said}`);
   }
-  const parsed = JSON.parse(output.slice(start)) as { results?: Row[] }[];
-  return parsed.flatMap((statement) => statement.results ?? []);
+  const parsed = JSON.parse(output.slice(start)) as RawResult[];
+  return parsed.flatMap(({ results }) => {
+    if (!results) return [];
+    return results.rows.map((row) => Object.fromEntries(results.columns.map((column, i) => [column, row[i]])) as Row);
+  });
 }
 
 // A value safe to put inside single quotes in SQL: checked against a strict

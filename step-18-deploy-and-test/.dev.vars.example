@@ -7,7 +7,7 @@ BETTER_AUTH_SECRET=replace-with-a-random-32-byte-value
 CONFIRMATION_KEY=replace-with-another-random-32-byte-value
 BETTER_AUTH_URL=http://localhost:8787
 # No database string here. The Worker reaches Neon only through its HYPERDRIVE
-# binding; for npm run dev, Wrangler reads the local connection string from
+# binding; for npm run dev, cf's local runtime reads the local connection string from
 # .env (CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE).
 # Only for npm run evals (step 17), which calls the Claude API and costs a
 # little per run. Without it, npm run evals -- --check is free.

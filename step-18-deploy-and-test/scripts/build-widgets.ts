@@ -91,7 +91,7 @@ async function buildWidget(name: string): Promise<string> {
     plugins: [viteSingleFile()],
     // React's automatic JSX runtime, as in widgets/tsconfig.json.
     oxc: { jsx: { runtime: "automatic", importSource: "react" } },
-    // One copy of Zod, as in wrangler.jsonc: ext-apps imports "zod/v4", and
+    // One copy of Zod, as in vite.config.ts: ext-apps imports "zod/v4", and
     // the shared schemas from src/sales/schema.ts import "zod".
     resolve: { alias: { "zod/v4": "zod" } },
     build: {

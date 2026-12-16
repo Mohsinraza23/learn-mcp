@@ -6,11 +6,12 @@
   "scripts": {
     "build:skills": "node scripts/build-skills.ts",
     "build:widgets": "node scripts/build-widgets.ts",
-    "dev": "npm run build:skills && npm run build:widgets && wrangler dev",
-    "deploy": "npm run build:skills && npm run build:widgets && wrangler deploy",
+    "dev": "npm run build:skills && npm run build:widgets && cf dev",
+    "build": "npm run build:skills && npm run build:widgets && cf build",
+    "deploy": "npm run build:skills && npm run build:widgets && cf deploy",
     "test": "npm run build:skills && npm run build:widgets && npm run test:widgets && vitest run",
     "test:widgets": "vitest run --config vitest.widgets.config.ts",
-    "typecheck": "npm run build:skills && npm run build:widgets && wrangler types && tsc && tsc -p test && tsc -p widgets",
+    "typecheck": "npm run build:skills && npm run build:widgets && cf workers types && tsc && tsc -p test && tsc -p widgets",
     "db:migrate:dev": "node scripts/migrate.ts --target dev",
     "db:migrate:step17": "node scripts/migrate.ts --target step17",
     "db:status:dev": "node scripts/migrate.ts --target dev --status",
@@ -30,8 +31,8 @@
     "embed": "node scripts/embed.ts",
     "embed:dev": "node scripts/embed.ts --target dev",
     "embed:step17": "node scripts/embed.ts --target step17",
-    "auth:migrate:dev": "wrangler d1 migrations apply AUTH_DB --local",
-    "auth:migrate:step17": "wrangler d1 migrations apply AUTH_DB --remote",
+    "auth:migrate:dev": "cf d1 migrations apply 1c92ad0e-d99e-44ed-9647-b614ec42c7c1 --dir migrations --local",
+    "auth:migrate:step17": "cf d1 migrations apply 1c92ad0e-d99e-44ed-9647-b614ec42c7c1 --dir migrations",
     "auth:verify-email:dev": "node scripts/verify-email.ts --target dev",
     "auth:verify-email:step17": "node scripts/verify-email.ts --target step17",
     "events:try": "node scripts/try-events.ts",
@@ -55,17 +56,18 @@
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "1.20.0",
+    "@cloudflare/vite-plugin": "2.0.3",
     "@cloudflare/vitest-plugin": "1.10.2",
     "@types/node": "24.19.4",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "auth": "1.7.29",
+    "cf": "1.1.0",
     "happy-dom": "21.0.4",
     "typescript": "7.0.2",
     "vite": "8.4.2",
     "vite-plugin-singlefile": "2.3.4",
-    "vitest": "4.1.12",
-    "wrangler": "4.170.0"
+    "vitest": "4.1.12"
   }
 }

@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { createExecutionContext, createMessageBatch, createScheduledController, getQueueResult, waitOnExecutionContext } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import wranglerConfig from "../wrangler.jsonc?raw";
+import cloudflareConfig from "../cloudflare.config.ts?raw";
 import type { EventMessage } from "../src/events/messages";
 import { SWEEP_IDENTITY } from "../src/events/publisher";
 import { DEAD_LETTER_REASON } from "../src/imports/consumer";
@@ -22,10 +22,10 @@ import { copyCompanyData, deleteCompanyData } from "./seed";
 type User = Awaited<ReturnType<typeof connectNewUser>>;
 
 // The names Cloudflare will really use, from the config that is deployed.
-const consumerQueues = [...wranglerConfig.matchAll(/"queue":\s*"([^"]+)",?\s*(?:\/\/[^\n]*\s*)*"max_batch_size"/g)].map((m) => m[1] ?? "");
+const consumerQueues = [...cloudflareConfig.matchAll(/triggers\.queue\(\{\s*name:\s*"([^"]+)"/g)].map((m) => m[1] ?? "");
 const queueEndingIn = (end: string): string => {
   const name = consumerQueues.find((q) => q.endsWith(end));
-  if (!name) throw new Error(`wrangler.jsonc has no consumer for a queue ending in ${end}`);
+  if (!name) throw new Error(`cloudflare.config.ts has no consumer for a queue ending in ${end}`);
   return name;
 };
 
@@ -57,7 +57,7 @@ async function oneImport(orderRef: string): Promise<ImportMessage> {
 }
 const orderExists = async (ref: string) => (await ownerRows("SELECT 1 FROM sales WHERE org_id = $1 AND order_ref = $2", [user.orgId, ref])).length === 1;
 
-describe("queue(): each queue in wrangler.jsonc reaches its own consumer", () => {
+describe("queue(): each queue in cloudflare.config.ts reaches its own consumer", () => {
   it("has exactly the four consumers this file checks", () => {
     expect(consumerQueues.map((q) => q.replace(/^learn-mcp-step-\d\d/, "")).sort()).toEqual(["-order-imports", "-order-imports-dlq", "-sales-events", "-sales-events-dlq"]);
   });

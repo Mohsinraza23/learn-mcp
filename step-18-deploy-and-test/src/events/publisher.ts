@@ -37,7 +37,7 @@ export interface PublisherDeps {
   subscriptionsOf: SubscriptionsOf;
 }
 
-// One try and four retries (max_retries in wrangler.jsonc): after 30 s, 1, 2
+// One try and four retries (maxRetries in cloudflare.config.ts): after 30 s, 1, 2
 // and 4 minutes. Then the event is given up on for that subscription; the
 // client can still read it with events/poll or list_recent_events.
 export const MAX_SEND_ATTEMPTS = 5;

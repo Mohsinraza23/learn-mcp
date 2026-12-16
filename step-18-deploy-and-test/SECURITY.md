@@ -133,8 +133,8 @@ None is in the code, and Claude never sees a value: run these in your own termin
 
 | Secret | Kept in | How to replace it | What it does to users |
 | --- | --- | --- | --- |
-| `CONFIRMATION_KEY` | Worker secret, `.dev.vars` | `npx wrangler secret put CONFIRMATION_KEY` | Questions open at that moment must be asked again |
-| `BETTER_AUTH_SECRET` | Worker secret, `.dev.vars` | `npx wrangler secret put BETTER_AUTH_SECRET`, then empty the token signing keys it encrypts: `npx wrangler d1 execute learn-mcp-step-17-auth --remote --command "DELETE FROM jwks"` | Everyone signs in and connects again |
+| `CONFIRMATION_KEY` | Worker secret, `.dev.vars` | `npx cf workers secrets update CONFIRMATION_KEY` | Questions open at that moment must be asked again |
+| `BETTER_AUTH_SECRET` | Worker secret, `.dev.vars` | `npx cf workers secrets update BETTER_AUTH_SECRET`, then empty the token signing keys it encrypts: `npx cf d1 raw <AUTH_DB id from cloudflare.config.ts> --sql "DELETE FROM jwks"` | Everyone signs in and connects again |
 | Token signing keys | D1, table `jwks`, encrypted | The `DELETE FROM jwks` above. A new key is made on the next sign-in | The same |
 | The connector role's password | Hyperdrive, `.env` | Change it on the Neon branch, then update both Hyperdrive configs. **Steps 15 to 17 share them**, so all three change together | A short interruption |
 | The database owner's connection string | `.env` only, never the Worker | Reset the password in the Neon console, update `.env` | None |
