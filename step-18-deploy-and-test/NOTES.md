@@ -1,3 +1,5 @@
+https://learn-mcp-step-18.mohsinrazaai90.workers.dev/mcp
+
 # Step 18 notes: deploy and test
 
 My notes for step 18. The step's README is the bootcamp's and stays unchanged.
@@ -21,6 +23,20 @@ Everything that differs between them is in `environments.ts`. `cloudflare.config
 - **cf's dry runs prove less than they seem.** `cf deploy --dry-run` passes with no secrets at all and shows `(hidden)` even for an empty value, so it can't show that a secret arrived. That's why the real run checks the deployed Worker.
 - **Windows PowerShell 5.1 breaks JSON in arguments.** It strips the double quotes from an argument it passes to a program, and `npx` goes through cmd.exe, which reads characters such as `& | ^ %` in a password as commands. `npm run hyperdrive:create -- <file>` reads the request file and starts cf without a shell.
 - **The root branch of learn-mcp-2 is called "production".** It is not the branch the production Worker uses (`step-18-production`). Check the branch picker says `step-18-…` before copying a string or resetting a password.
+
+## CI and releases
+
+`.github/workflows/step-18-ci.yml`: every push that changes this step runs the step 17 checks. A push to `main` then builds staging and production from the same commit (the build job fails unless their code bundles are byte-identical), deploys the staging build, runs the smoke test (`npm run smoke:staging`) and the cross-tenant suite on the step-18-staging branch, and waits for my approval before deploying the production build from the same artifact and smoke-testing it. A build can't be deployed to the other mode: `cf deploy --prebuilt` refuses it, which I checked.
+
+CI never runs migrations, changes secrets or touches production's data, and production's database strings are not in GitHub.
+
+### The staging connector password (2026-12-18)
+
+The staging cross-tenant job connects as the real `stockroom_app`, so it tests the same grants and limits the Worker runs under (a CI-only role would test a copy of the grants, and the migrations grant to `stockroom_app` by name). I hadn't kept that password, so I reset it on step-18-staging and, in the same sitting, gave the new one to both staging Hyperdrive configs with `npm run hyperdrive:create -- <file> --edit <id>` (same IDs, so nothing else changed) and to GitHub's `STAGING_TEST_CONNECTOR_URL`. Both configs then showed a new change time (main 16:20, enterprise 16:23 UTC). The first try missed the main config: always check `cf hyperdrive list` after an edit. If the password is lost again, repeat the reset; nobody needs to keep it.
+
+### Evals in CI
+
+The release is gated by `npm run evals -- --check`, which proves offline that the 30 eval prompts still fit the tools. Step 18's README asks for the step 17 eval script to run against staging through the Claude API, blocking the release if the pass rate drops. That needs an Anthropic API key, and Stockroom doesn't have one, so there is no pass-rate gate yet. When there is a key (scoped to an eval workspace, stored as a CI secret), add a job after `smoke-staging` that runs `npm run evals` against staging, and make `deploy-production` need it.
 
 ## Setup log
 
@@ -53,7 +69,11 @@ Live at https://learn-mcp-step-18-staging.mohsinrazaai90.workers.dev/mcp
 
 Every name above is staging's own: nothing is shared with steps 14 to 17 or with production.
 
-### Production (to do next session, in this order)
+### Production (in progress)
+
+Done on 2026-12-17: D1 `learn-mcp-step-18-auth` (`dfa2bccc-3dc8-49c9-9165-778918a686df`, APAC) pinned and migrated; `stockroom_enterprise` created; 16 migrations on both databases (tenants check: 0 companies); `stockroom_app` primed; KV `learn-mcp-step-18-settings` (`ce1acf53abcc48a5ae2d47a719c493b8`) pinned; the four queues created, dead-letter queues first; `hyperdrive-production-main.json` and `-enterprise.json` written with the placeholder. Then I reset `stockroom_app`'s password on step-18-production and created Hyperdrive `learn-mcp-step-18-db` (`75957a29…`) and `learn-mcp-step-18-enterprise-db` (`78afb773…`), caching off, with the placeholder back in both files afterwards (count-checked). IDs pinned: 8 of 10 Hyperdrive configs. `npm run build:production` passes, and its output names only production's resources and has the hourly cron. Then I ran `npm run secrets:production` (the first deploy). Its own check passed: both secrets listed, `/mcp` answered 401. That finishes steps 1 to 10 below; the check in step 11 is the next section.
+
+The full order:
 
 Already done: the Neon branch `step-18-production` exists, its owner string is in `.env` as `PRODUCTION_DATABASE_URL`, and its project and branch IDs are pinned.
 
@@ -68,6 +88,26 @@ Already done: the Neon branch `step-18-production` exists, its owner string is i
 9. Claude runs `npm run build:production` (build only) and checks the output names only production's resources and has the hourly cron.
 10. **I** run `npm run secrets:production -- --dry-run`, then `npm run secrets:production` (the first deploy, with new secrets unlike staging's). It must end with both secrets listed and `/mcp` answering 401.
 11. Claude checks production on the account the same way as staging above, and records it here.
+
+### Production on the account (checked 2026-12-17, read-only)
+
+Live at https://learn-mcp-step-18.mohsinrazaai90.workers.dev/mcp
+
+| Check | Result |
+|---|---|
+| Worker | `learn-mcp-step-18` exists |
+| Active version | `6aa85473-3297-405e-88a9-1af2e0604a57`, 100% of traffic, deployed with cf on 2026-12-17 |
+| Secrets (names only) | `BETTER_AUTH_SECRET`, `CONFIRMATION_KEY` (values unlike staging's) |
+| Workflow | `learn-mcp-step-18-sales-report`, class `SalesReportWorkflow`, belongs to `learn-mcp-step-18` (created by the deploy) |
+| `order-imports` | consumer `learn-mcp-step-18`: batch 5, 3 retries, max 2 at once, dead letters to `-order-imports-dlq`; producer the same Worker |
+| `order-imports-dlq` | consumer `learn-mcp-step-18`: batch 10, 3 retries |
+| `sales-events` | consumer `learn-mcp-step-18`: batch 10, 4 retries, max 2 at once, dead letters to `-sales-events-dlq`; producer the same Worker |
+| `sales-events-dlq` | consumer `learn-mcp-step-18`: batch 10, 3 retries |
+| `POST /mcp` without sign-in | 401, with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"` |
+| OAuth metadata | `resource` and `authorization_servers` both name the production address |
+| Hourly cron | `17 * * * *` in the built config (cf can't list a Worker's schedules; the dashboard's Triggers tab shows it) |
+
+Staging and production each have their own Worker, D1, KV, two Hyperdrive configs, four queues, Workflow, rate-limit namespaces and secrets. Nothing is shared between them or with steps 14 to 17.
 
 ### Free-plan counts on the second Cloudflare account
 

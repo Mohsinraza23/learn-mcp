@@ -1,0 +1,253 @@
+# Step 18: checks on every push, then a release through staging to production.
+#
+#   checks             every push: the step 17 checks (architecture, typecheck,
+#                      the free eval check, all tests on a throwaway Postgres)
+#   build              push to main: builds staging and production from the same
+#                      commit, proves their code is byte-identical, keeps both
+#   deploy-staging     deploys the staging build
+#   smoke-staging      /mcp refuses unsigned calls; the metadata names staging
+#   staging-tenancy    the cross-tenant suite on the step-18-staging Neon branch
+#   deploy-production  waits for YOUR approval, then deploys the production build
+#                      from the same artifact, and smoke-tests production
+#
+# Why two builds: a cf build records its mode (staging or production), and
+# `cf deploy --prebuilt` refuses a build made for another mode. Each mode's
+# build holds its own resource IDs, but the code bundle is the same, and the
+# build job fails if it isn't. So production runs exactly the code staging ran.
+#
+# What CI never does: run migrations, change secrets or touch production's data.
+# Those stay with a person (NOTES.md). Production's database strings are not in
+# GitHub at all.
+#
+# The eval gate is `npm run evals -- --check`: it proves the 30 eval prompts
+# still fit the tools, free and offline. Stockroom has no Anthropic API key yet,
+# so there is no pass-rate gate against staging (NOTES.md, "Evals in CI").
+#
+# GitHub only runs workflows from .github/workflows at the repository root.
+name: step-18 release
+
+on:
+  push:
+    paths:
+      - step-18-deploy-and-test/**
+      - .github/workflows/step-18-ci.yml
+  workflow_dispatch:
+
+# Read the code, nothing else. Deploys use Cloudflare tokens, not GitHub's.
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: step-18-deploy-and-test
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        # Postgres 17 with pgvector. Neon runs 18.
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          # Sort text as Neon does. The image's default, en_US, skips the dot in
+          # "a.khan@example.com" and so puts it after "aisha.khan@example.com".
+          POSTGRES_INITDB_ARGS: "--locale-provider=builtin --locale=C.UTF-8"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Node 24 runs the TypeScript scripts directly.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      # First, because it needs nothing installed and answers in a second.
+      - name: Architecture check
+        run: bash scripts/check-architecture.sh
+
+      - run: npm ci
+
+      # The example file gives the secrets' names; the tests set their own values.
+      - name: Typecheck
+        run: |
+          cp .dev.vars.example .dev.vars
+          npm run typecheck
+
+      - name: The 30 eval prompts still fit the tools
+        run: npm run evals -- --check
+
+      # The same two roles as on Neon. The owner runs the migrations and is NOT a
+      # superuser: Postgres lets a superuser do everything, so no REVOKE in the
+      # migrations could be tested. Only a superuser may install pgvector here,
+      # so it goes into template1, which every new database copies.
+      - name: Make the owner and connector roles
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE stockroom_owner LOGIN CREATEDB CREATEROLE BYPASSRLS PASSWORD 'ci-only-not-a-secret';
+          SET ROLE stockroom_owner;
+          CREATE ROLE stockroom_app LOGIN NOINHERIT PASSWORD 'ci-only-not-a-secret';
+          RESET ROLE;
+          \connect template1
+          CREATE EXTENSION vector;
+          SQL
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: ci-only-not-a-secret
+
+      - name: Tests
+        run: npm test
+        env:
+          DEV_DATABASE_URL: postgresql://stockroom_owner:ci-only-not-a-secret@localhost:5432/postgres?sslmode=disable
+          CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: postgresql://stockroom_app:ci-only-not-a-secret@localhost:5432/postgres?sslmode=disable
+
+  build:
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+
+      # No token: building reads cloudflare.config.ts and calls no API.
+      - name: Build staging and production from this commit
+        run: |
+          npm run build:skills
+          npm run build:widgets
+          mkdir -p release
+          for mode in staging production; do
+            npx cf build --mode "$mode"
+            mv .cloudflare/output "release/$mode"
+          done
+
+      - name: Both builds hold the same code
+        run: |
+          diff -r release/staging/v1/workers/default/bundle release/production/v1/workers/default/bundle
+          echo "Same code in both builds: $(find release/production/v1/workers/default/bundle -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: step-18-release
+          path: step-18-deploy-and-test/release/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy-staging:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging
+      url: https://learn-mcp-step-18-staging.mohsinrazaai90.workers.dev/mcp
+    # One staging deploy at a time; a newer one waits for the older one.
+    concurrency:
+      group: step-18-staging
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: step-18-release
+          path: step-18-deploy-and-test/release
+      # --prebuilt deploys this build as it is; its recorded mode is staging.
+      - name: Deploy the staging build
+        run: |
+          mkdir -p .cloudflare
+          mv release/staging .cloudflare/output
+          npx cf deploy --prebuilt --message "CI ${GITHUB_SHA::12}"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  smoke-staging:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Smoke test staging
+        run: node scripts/smoke.ts --target staging
+
+  # The cross-tenant suite on staging's own Neon branch: throwaway test_...
+  # databases on step-18-staging, with its real owner and stockroom_app roles,
+  # dropped at the end. Production's data is never touched.
+  staging-tenancy:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - name: Cross-tenant suite on step-18-staging
+        run: |
+          npm run build:skills
+          npm run build:widgets
+          npx vitest run test/tenancy
+        env:
+          DEV_DATABASE_URL: ${{ secrets.STAGING_TEST_DATABASE_URL }}
+          CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: ${{ secrets.STAGING_TEST_CONNECTOR_URL }}
+
+  deploy-production:
+    needs: [build, smoke-staging, staging-tenancy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The "production" environment has a required reviewer: this job waits
+    # until you approve it in the Actions tab.
+    environment:
+      name: production
+      url: https://learn-mcp-step-18.mohsinrazaai90.workers.dev/mcp
+    concurrency:
+      group: step-18-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: step-18-release
+          path: step-18-deploy-and-test/release
+      - name: Deploy the production build
+        run: |
+          mkdir -p .cloudflare
+          mv release/production .cloudflare/output
+          npx cf deploy --prebuilt --message "CI ${GITHUB_SHA::12}"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Smoke test production
+        run: node scripts/smoke.ts --target production

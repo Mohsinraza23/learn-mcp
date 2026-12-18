@@ -1,9 +1,18 @@
 // Creates one Hyperdrive config from a git-ignored request file, and prints
-// only its new ID. You run it in your own terminal, because the file holds a
-// database password while you use it (docs/cloudflare-cli-with-your-agent.md).
+// only its new ID; or, with --edit, gives an existing config a new password.
+// You run it in your own terminal, because the file holds a database password
+// while you use it (docs/cloudflare-cli-with-your-agent.md).
 //
 //   npm run hyperdrive:create -- hyperdrive-staging-main.json --dry-run   check, create nothing
 //   npm run hyperdrive:create -- hyperdrive-staging-main.json             create it
+//   npm run hyperdrive:create -- hyperdrive-staging-main.json --edit <id> --dry-run
+//   npm run hyperdrive:create -- hyperdrive-staging-main.json --edit <id>
+//
+// --edit is for a password reset: the config keeps its ID, so environments.ts
+// and the deployed Worker don't change. It only edits the config environments.ts
+// pins for that file's environment and database, and only if the live config's
+// name, host, port, database and user already match the file, so the password
+// is the one thing it changes.
 //
 // Why a script: Windows PowerShell 5.1 strips the double quotes from an
 // argument it passes to a program, and npx runs cf through cmd.exe, which reads
@@ -17,6 +26,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ENVIRONMENTS, type EnvironmentName } from "../environments.ts";
 
 const STEP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CF = join(STEP_DIR, "node_modules", "cf", "bin", "cf");
@@ -80,23 +90,61 @@ function scrub(text: string, password: string): string {
   return out.replace(/postgres(ql)?:\/\/\S+/gi, "<connection string hidden>");
 }
 
+// The config environments.ts pins for a request file, by its name:
+// hyperdrive-<staging|production>-<main|enterprise>.json.
+function pinnedId(fileName: string): string {
+  const match = /^hyperdrive-(staging|production)-(main|enterprise)\.json$/.exec(fileName);
+  if (!match) throw new RequestError("--edit needs a file named hyperdrive-<staging|production>-<main|enterprise>.json, so the script knows which config it may edit.");
+  const environment = ENVIRONMENTS[match[1] as EnvironmentName];
+  const id = match[2] === "main" ? environment.hyperdriveId : environment.enterpriseHyperdriveId;
+  if (!id) throw new RequestError(`environments.ts pins no ${match[2]} Hyperdrive config for ${match[1]}.`);
+  return id;
+}
+
+// Reads the live config (Cloudflare never returns its password) and refuses
+// unless everything but the password already matches the file.
+function checkLiveConfig(id: string, request: Request): void {
+  const result = spawnSync(process.execPath, [CF, "hyperdrive", "get", id], { cwd: STEP_DIR, encoding: "utf8", shell: false });
+  if (result.status !== 0) throw new RequestError(`cf could not read config ${id}: ${scrub(`${result.stderr ?? ""}${result.stdout ?? ""}`, password).trim() || `exit code ${result.status}`}`);
+  const output = result.stdout ?? "";
+  const live = parse(output.slice(output.indexOf("{")));
+  if (!isRecord(live) || !isRecord(live.origin)) throw new RequestError(`cf's answer for config ${id} had no origin. Nothing was changed.`);
+  const liveOrigin = live.origin;
+  const differences: string[] = (["host", "port", "database", "user"] as const).filter((key) => liveOrigin[key] !== request.origin[key]);
+  if (live.name !== request.name) differences.unshift("name");
+  if (differences.length > 0) throw new RequestError(`Config ${id} doesn't match the file in: ${differences.join(", ")}. --edit only changes the password. Nothing was changed.`);
+}
+
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
-const file = args.find((arg) => !arg.startsWith("--"));
+const editAt = args.indexOf("--edit");
+const editId = editAt === -1 ? undefined : args[editAt + 1];
+const file = args.find((arg, index) => !arg.startsWith("--") && (editAt === -1 || index !== editAt + 1));
 let password = "";
 
 try {
   if (!file || !/^hyperdrive[a-z0-9-]*\.json$/.test(basename(file))) {
-    throw new RequestError("Name the request file: npm run hyperdrive:create -- hyperdrive-<environment>-<main|enterprise>.json [--dry-run]");
+    throw new RequestError("Name the request file: npm run hyperdrive:create -- hyperdrive-<environment>-<main|enterprise>.json [--edit <id>] [--dry-run]");
+  }
+  if (editAt !== -1) {
+    if (!editId || !/^[0-9a-f]{32}$/.test(editId)) throw new RequestError("--edit needs the config's 32-character ID, from environments.ts.");
+    const pinned = pinnedId(basename(file));
+    if (editId !== pinned) throw new RequestError(`environments.ts pins ${pinned} for ${basename(file)}, not ${editId}. Nothing was changed.`);
   }
   // Read as UTF-8 and drop a byte-order mark, which some editors add and JSON forbids.
   const text = readFileSync(resolve(STEP_DIR, file), "utf8").replace(/^﻿/, "");
   const request = check(parse(text), dryRun);
   password = request.origin.password;
-  console.log(`${dryRun ? "Dry run for" : "Creating"} ${request.name}: ${request.origin.user} on database "${request.origin.database}" at ${request.origin.host}, caching off.`);
+  const action = editId ? `Changing the password of ${editId},` : "Creating";
+  console.log(`${dryRun ? "Dry run: " : ""}${action} ${request.name}: ${request.origin.user} on database "${request.origin.database}" at ${request.origin.host}, caching off.`);
+  if (editId) {
+    checkLiveConfig(editId, request);
+    console.log("The live config matches the file in name, host, port, database and user.");
+  }
 
   // Compact JSON, one argument, no shell.
-  const result = spawnSync(process.execPath, [CF, "hyperdrive", "create", "--body", JSON.stringify(request), ...(dryRun ? ["--dry-run"] : [])], {
+  const command = editId ? ["hyperdrive", "edit", editId] : ["hyperdrive", "create"];
+  const result = spawnSync(process.execPath, [CF, ...command, "--body", JSON.stringify(request), ...(dryRun ? ["--dry-run"] : [])], {
     cwd: STEP_DIR,
     encoding: "utf8",
     shell: false,
@@ -110,8 +158,13 @@ try {
     const shown = parse(output.slice(output.indexOf("{")));
     const body = isRecord(shown) && isRecord(shown.body) ? shown.body : undefined;
     const same = body !== undefined && isRecord(body.origin) && body.name === request.name && body.origin.host === request.origin.host && body.origin.database === request.origin.database;
-    if (!same) throw new RequestError("cf did not read the request back as written. Nothing was created.");
-    console.log("cf read the request correctly. Nothing was created. Run it again without --dry-run to create the config.");
+    if (!same) throw new RequestError("cf did not read the request back as written. Nothing was sent.");
+    console.log(`cf read the request correctly. Nothing was sent. Run it again without --dry-run to ${editId ? "change the password" : "create the config"}.`);
+  } else if (editId) {
+    const id = /"id"\s*:\s*"([0-9a-f]{32})"/.exec(output)?.[1];
+    if (id !== editId) throw new RequestError(`cf finished, but its answer didn't name config ${editId}. Check it with cf hyperdrive get before trying again.`);
+    console.log(`edited: ${id} (same ID, new password)`);
+    console.log("Now put PASTE-PASSWORD-HERE back in the file, and save.");
   } else {
     const id = /"id"\s*:\s*"([0-9a-f]{32})"/.exec(output)?.[1];
     if (!id) throw new RequestError("cf finished, but its output had no config ID. Check the Hyperdrive list in the dashboard before trying again, so you don't create it twice.");

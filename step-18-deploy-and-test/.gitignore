@@ -6,3 +6,6 @@ src/skills/files.generated.ts
 # Hyperdrive requests, which hold a database password while you use them
 # (docs/cloudflare-cli-with-your-agent.md). One file per config.
 hyperdrive*.json
+
+# CI release builds (.github/workflows/step-18-ci.yml), if rehearsed locally.
+release/

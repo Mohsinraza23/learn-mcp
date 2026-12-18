@@ -56,7 +56,9 @@
     "neon:ids": "node scripts/neon-ids.ts",
     "hyperdrive:create": "node scripts/hyperdrive-create.ts",
     "secrets:staging": "node scripts/set-secrets.ts --target staging",
-    "secrets:production": "node scripts/set-secrets.ts --target production"
+    "secrets:production": "node scripts/set-secrets.ts --target production",
+    "smoke:staging": "node scripts/smoke.ts --target staging",
+    "smoke:production": "node scripts/smoke.ts --target production"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.29",
