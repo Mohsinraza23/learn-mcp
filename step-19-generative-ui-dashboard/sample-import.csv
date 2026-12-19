@@ -1,0 +1,14 @@
+order_ref,sale_date,customer_email,product,quantity
+IMP-2001,2026-09-01,aisha.khan@example.com,Copy paper A4 (box),3
+IMP-2001,2026-09-01,aisha.khan@example.com,Ballpoint pens (pack of 10),2
+IMP-2002,2026-09-03,bilal.ahmed@example.com,Stapler,1
+IMP-2003,2026-09-05,sara.malik@example.com,Desk organizer,2
+IMP-2004,2026-09-08,omar.farooq@example.com,Copy paper A4 (box),1
+IMP-2005,2026-09-10,nobody@example.com,Stapler,1
+IMP-2006,2026-09-12,bilal.ahmed@example.com,Flux capacitor,1
+IMP-2007,2026-02-30,sara.malik@example.com,Stapler,1
+IMP-2008,2026-09-15,aisha.khan@example.com,Stapler,0
+IMP-2009,2026-09-18,omar.farooq@example.com,Stapler,2
+IMP-2009,2026-09-18,omar.farooq@example.com,Desk organizer,-1
+HS-1002,2026-09-20,bilal.ahmed@example.com,Stapler,1
+IMP-2010,2026-09-22,"sara.malik@example.com","Ballpoint pens (pack of 10)",5
