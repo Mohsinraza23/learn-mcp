@@ -100,6 +100,24 @@ async function send<R = ToolResult>(
   return JSON.parse(data?.slice("data: ".length) ?? "{}") as Message<R>;
 }
 
+// Every regular expression in a JSON Schema, with where it was found.
+function patternsIn(schema: unknown, path: string): { path: string; pattern: string }[] {
+  if (typeof schema !== "object" || schema === null) return [];
+  return Object.entries(schema).flatMap(([key, value]) =>
+    key === "pattern" && typeof value === "string" ? [{ path, pattern: value }] : patternsIn(value, `${path}/${key}`),
+  );
+}
+
+// What JavaScript accepts in a pattern and Python's re module refuses:
+// escapes Python doesn't know (\p{...}, \P{...}, \c, \k), \u{...}, and named
+// groups written (?<name>...).
+function notPortable(pattern: string): string | undefined {
+  for (const [escape, letter] of pattern.matchAll(/\\(.)/gsu)) {
+    if (/[a-z]/i.test(letter ?? "") && !"dDwWsSbBnrtfvxu".includes(letter ?? "")) return escape;
+  }
+  return /\\u\{|\(\?<(?![=!])/.exec(pattern)?.[0];
+}
+
 function ok<T>(message: Message): T {
   expect(message.error).toBeUndefined();
   expect(message.result?.isError).toBeFalsy();
@@ -194,6 +212,20 @@ describe.each([MODERN, LEGACY])("protocol %s", (protocolVersion) => {
     for (const name of ["describe_schema", "answer_business_question", "compare_designs", "list_orders", "get_sales_summary", "open_order_form", "search_sales_policy", "find_products", "get_import_status", "get_report_status", "approve_report"]) {
       expect(tools.find((t) => t.name === name)?.annotations, name).toMatchObject({ idempotentHint: true });
     }
+  });
+
+  // ChatGPT gave up right after reading tools/list while seven tools had \p{Cc}
+  // in a pattern (NOTES.md). A schema is read by every client, not only by
+  // JavaScript, so its patterns may use only what Python understands too.
+  it("uses only patterns that clients written in Python can read too", async () => {
+    const listed = await send<{ tools: (ListedTool & { inputSchema: unknown })[] }>(protocolVersion, "tools/list", {}, serverWith());
+    const patterns = (listed.result?.tools ?? []).flatMap((t) => [...patternsIn(t.inputSchema, `${t.name} input`), ...patternsIn(t.outputSchema, `${t.name} output`)]);
+    // Not an empty pass: the tools do publish patterns.
+    expect(patterns.length).toBeGreaterThan(20);
+    expect(patterns.flatMap(({ path, pattern }) => (notPortable(pattern) ? [`${path}: ${notPortable(pattern)} in ${pattern}`] : []))).toEqual([]);
+
+    // The check itself still catches what broke ChatGPT.
+    for (const bad of [/^\P{Cc}+$/u, /^[^\p{Cc}]*$/u, /\u{1F600}/u, /(?<year>\d{4})/]) expect(notPortable(bad.source), bad.source).toBeDefined();
   });
 
   it("links exactly four tools to their widgets, by ui:// URI", async () => {

@@ -124,14 +124,14 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 100,
-          "pattern": "^[^\\p{Cc}\\u2028\\u2029]*$"
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]*$"
         },
         "product": {
           "description": "Only orders with at least one line for a product whose name contains this text, ignoring case, such as \"stapler\".",
           "type": "string",
           "minLength": 1,
           "maxLength": 100,
-          "pattern": "^[^\\p{Cc}\\u2028\\u2029]*$"
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]*$"
         },
         "limit": {
           "default": 20,
@@ -226,7 +226,7 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 254,
-          "pattern": "^[^\\s@\\p{Cc}]+@[^\\s@\\p{Cc}]+$",
+          "pattern": "^[^\\s@\\x00-\\x1f\\x7f-\\x9f]+@[^\\s@\\x00-\\x1f\\x7f-\\x9f]+$",
           "description": "The email of the customer placing the order. They must already be one of the company's customers: this tool doesn't create customers."
         },
         "lines": {
@@ -240,7 +240,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 100,
-                "pattern": "^[^\\p{Cc}\\u2028\\u2029]*$",
+                "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]*$",
                 "description": "The product's exact name in the catalog, such as \"Stapler\"."
               },
               "quantity": {
@@ -292,7 +292,7 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 254,
-          "pattern": "^[^\\s@\\p{Cc}]+@[^\\s@\\p{Cc}]+$"
+          "pattern": "^[^\\s@\\x00-\\x1f\\x7f-\\x9f]+@[^\\s@\\x00-\\x1f\\x7f-\\x9f]+$"
         },
         "sale_date": {
           "description": "The day of the order, written as YYYY-MM-DD. Leave out for the day it is submitted. Never in the future.",
@@ -311,7 +311,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 100,
-                "pattern": "^[^\\p{Cc}\\u2028\\u2029]*$",
+                "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]*$",
                 "description": "The product's exact catalog name."
               },
               "quantity": {
@@ -616,7 +616,7 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 500,
-          "pattern": "^(?:[^\\p{Cc}]|[\\r\\n\\t])*$"
+          "pattern": "^(?:[^\\x00-\\x1f\\x7f-\\x9f]|[\\r\\n\\t])*$"
         }
       },
       "required": [
@@ -638,7 +638,7 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 300,
-          "pattern": "^(?:[^\\p{Cc}]|[\\r\\n\\t])*$"
+          "pattern": "^(?:[^\\x00-\\x1f\\x7f-\\x9f]|[\\r\\n\\t])*$"
         }
       },
       "required": [
@@ -664,7 +664,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 20000,
-          "pattern": "^(?:[^\\p{Cc}]|[\\r\\n\\t])*$"
+          "pattern": "^(?:[^\\x00-\\x1f\\x7f-\\x9f]|[\\r\\n\\t])*$"
         },
         "confirmation_token": {
           "description": "Leave out on the first call. Some apps can't show the user a form; there, the first call changes nothing and returns a summary and a confirmation_token. Show the user the summary, and only after they say yes, repeat the same call with the token. Never fill it in without asking them.",
@@ -776,7 +776,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "pattern": "^\\P{Cc}+$"
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$"
           }
         },
         "product_terms": {
@@ -787,7 +787,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "pattern": "^\\P{Cc}+$"
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$"
           }
         },
         "sign_off_steps": {
@@ -798,7 +798,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "pattern": "^\\P{Cc}+$"
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$"
           }
         },
         "confirmation_token": {

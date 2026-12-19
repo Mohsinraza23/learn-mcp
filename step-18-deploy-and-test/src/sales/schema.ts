@@ -177,10 +177,13 @@ const CURSOR_HINT = "cursor must be the nextCursor text from a previous list_ord
 // One line of ordinary text: no line breaks, tabs, NUL or other control
 // characters. They have no place in a name, a NUL makes Postgres fail, and a
 // line break could fake a new line in an answer (step 16).
-export const ONE_LINE = /^[^\p{Cc}\u2028\u2029]*$/u;
+// \x00-\x1f and \x7f-\x9f are exactly the control characters (\p{Cc}), written
+// out because every client reads this pattern in tools/list, and some check it
+// with Python, which can't read \p{...} and then refuses the whole tool list.
+export const ONE_LINE = /^[^\x00-\x1f\x7f-\x9f\u2028\u2029]*$/u;
 // One "@" with something either side and no spaces. Not a full email check:
 // the address only has to match an existing customer's.
-export const EMAIL_SHAPE = /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+$/u;
+export const EMAIL_SHAPE = /^[^\s@\x00-\x1f\x7f-\x9f]+@[^\s@\x00-\x1f\x7f-\x9f]+$/u;
 
 // A search text for a filter: trimmed, 1 to 100 characters. It is matched as
 // plain text (its % and _ are escaped in orders.ts), never as a pattern or SQL.

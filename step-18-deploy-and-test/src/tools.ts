@@ -353,9 +353,10 @@ export function registerCompanyTools(server: McpServer, { tenant, call, confirm,
     .trim()
     .min(1, ITEM_ERROR)
     .max(PLAYBOOK_LIMITS.itemChars, ITEM_ERROR)
-    // \p{Cc}: control characters, including line breaks and tabs. One item is
-    // one line, so it can't spread over the skill's own headings.
-    .regex(/^\P{Cc}+$/u, ITEM_ERROR);
+    // No control characters, line breaks and tabs included. One item is one
+    // line, so it can't spread over the skill's own headings. Not \P{Cc}: some
+    // clients can't read that (see ONE_LINE in src/sales/schema.ts).
+    .regex(/^[^\x00-\x1f\x7f-\x9f]+$/u, ITEM_ERROR);
   const list = (name: PlaybookList, what: string) =>
     z
       .array(item, { error: `${name} must be a list of text items.` })

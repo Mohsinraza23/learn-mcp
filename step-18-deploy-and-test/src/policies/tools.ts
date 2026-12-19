@@ -31,8 +31,9 @@ function strict<S extends z.ZodRawShape>(tool: string, shape: S, takes: string) 
 }
 
 // Line breaks and tabs are fine in longer text; NUL, escape codes and other
-// control characters are not (a NUL also makes Postgres fail).
-const NO_CONTROLS = /^(?:[^\p{Cc}]|[\r\n\t])*$/u;
+// control characters are not (a NUL also makes Postgres fail). Written out, not
+// as \p{Cc}, for the clients that can't read that (ONE_LINE in src/sales/schema.ts).
+const NO_CONTROLS = /^(?:[^\x00-\x1f\x7f-\x9f]|[\r\n\t])*$/u;
 
 const searchInput = strict(
   "search_sales_policy",

@@ -23,12 +23,60 @@ Everything that differs between them is in `environments.ts`. `cloudflare.config
 - **cf's dry runs prove less than they seem.** `cf deploy --dry-run` passes with no secrets at all and shows `(hidden)` even for an empty value, so it can't show that a secret arrived. That's why the real run checks the deployed Worker.
 - **Windows PowerShell 5.1 breaks JSON in arguments.** It strips the double quotes from an argument it passes to a program, and `npx` goes through cmd.exe, which reads characters such as `& | ^ %` in a password as commands. `npm run hyperdrive:create -- <file>` reads the request file and starts cf without a shell.
 - **The root branch of learn-mcp-2 is called "production".** It is not the branch the production Worker uses (`step-18-production`). Check the branch picker says `step-18-…` before copying a string or resetting a password.
+- **A tool's regex is read by every client, not only by JavaScript.** ChatGPT said "We couldn't confirm the connection" after a sign-in that worked. Production's traces for 2026-12-19, 10:24 UTC, show authorize 302, consent 200, token 200, `/mcp` discovery 200, then `tools/list` 200 (matched by request size, since traces don't hold the method), after which ChatGPT cancelled its next request and never called a tool. The connection on 2026-12-18 ended the same way. Seven of the 31 tools had `\p{Cc}` ("control characters") in an input pattern. JavaScript accepts it, Python's `re` fails with `bad escape \p`, and some of ChatGPT's requests come from a Python client. The patterns now write the same characters out (`\x00-\x1f\x7f-\x9f`; old and new agree on every Unicode character), and `test/tools.test.ts` fails if a tool publishes a pattern Python can't read. **This is the likely cause, not a proven one,** until the fixed version is deployed and ChatGPT connects; ChatGPT sends no reason. Next suspect: the size of the tool list (about 78 KB).
+- **ChatGPT would likely have failed in steps 14 to 17 too.** I never tried it there (those steps' NOTES say why: my ChatGPT plan didn't allow custom MCP servers). But `update_company_playbook` has had the pattern since step 10, so their tool lists carry it as well.
 
 ## CI and releases
 
 `.github/workflows/step-18-ci.yml`: every push that changes this step runs the step 17 checks. A push to `main` then builds staging and production from the same commit (the build job fails unless their code bundles are byte-identical), deploys the staging build, runs the smoke test (`npm run smoke:staging`) and the cross-tenant suite on the step-18-staging branch, and waits for my approval before deploying the production build from the same artifact and smoke-testing it. A build can't be deployed to the other mode: `cf deploy --prebuilt` refuses it, which I checked.
 
 CI never runs migrations, changes secrets or touches production's data, and production's database strings are not in GitHub.
+
+### Cross-client test data in production
+
+Test companies for `cross-client-test-plan.md` only; no real customer data.
+
+| Who | Company | Organization ID | Signed up |
+|---|---|---|---|
+| A-owner (my own email) | TEST A (test data); renamed on 2026-12-19 from "Mohsin Raza's company" with one `UPDATE organization` on production's D1 (1 row changed, read back) | `y5NbxdrIuPQcXetXfIC54loyRBl3AcAE` | 2026-12-18 19:29 UTC, through claude.ai |
+| B-owner | TEST B (test data); renamed on 2026-12-19 from "TEST B Owner's company" the same way (read back) | `Ezc1VWvoL66rI4a48O6UxwdiCgLc9MDk` | 2026-12-19 10:24 UTC, through ChatGPT |
+
+Coverage (decided 2026-12-19, revised the same day): A-owner runs every row of the plan in claude.ai on Company A, and B-owner runs the core rows (★) in ChatGPT on **Company B**. ChatGPT's first connection (2026-12-18 20:20 UTC) reached A-owner's existing session; B-owner signed up on the next try. A-owner's consent for ChatGPT is still stored, but it isn't used for this run.
+
+**Not run: time:**
+- Claude Desktop (the checklist asks for claude.ai *or* Claude Desktop, and claude.ai covers it).
+- Every A-member row (the member's sign-up, the role refusals in 6.2, the section 3 repeat as a member). Role refusals are covered by the automated `test/roles.test.ts` and `test/scopes.test.ts`, not by hand.
+- The manual cross-tenant rows 6.3 to 6.6, although Company B now exists to run them. Tenant isolation for this release is proven by CI, not in a client: the `staging-tenancy` job (the cross-tenant suite in `test/tenancy`, connecting as the real `stockroom_app` on step-18-staging) passed in run #1 before I approved production, and the same suite runs in the `checks` job on every push. No one checked by hand, in Claude or ChatGPT, that one company can't see another's data.
+
+Both companies' data are copies of fictional demo companies, made on 2026-12-19, and different on purpose, so a wrong company's rows would be easy to see:
+- Company A: Harbor Street Supplies, `npm run db:seed:production -- --org y5NbxdrIuPQcXetXfIC54loyRBl3AcAE` (9 sales, January to July 2026, order refs `HS-…`).
+- Company B: Cedar Lane Grocers, `npm run db:seed:production -- --org Ezc1VWvoL66rI4a48O6UxwdiCgLc9MDk --from cedar` (9 sales, from January 2026, order refs `CL-…`).
+
+Remove them after the step is graded with the same commands plus `--remove`.
+
+ChatGPT signed in with its Client ID Metadata Document, `https://chatgpt.com/oauth/client.json`, signing with `private_key_jwt` (on the allowlist), and consented to read, write and admin (plus openid and email). Sign-in works, but ChatGPT **hasn't finished connecting yet**: see the regex under "Things I learned the hard way".
+
+claude.ai connected with its Client ID Metadata Document, `https://claude.ai/oauth/mcp-oauth-client-metadata` (on the allowlist), and consented to read, write and admin. Production's `tenants` table is empty, so both companies are on the shared tier.
+
+### First release through CI (2026-12-18)
+
+Run "step-18 release #1", commit 3bac1a6:
+
+| Job | Result |
+|---|---|
+| checks | passed |
+| build | passed (staging and production bundles identical) |
+| deploy-staging | passed: version d5e0e9f6-ac71-487d-9b89-2575cb60e5e6 at 100%, message "CI 3bac1a663d59", 18:22 UTC |
+| smoke-staging | passed |
+| staging-tenancy | passed, in about 19 minutes |
+| deploy-production (after my approval) | production runs version 751b863b-2037-4726-b681-c84cbede4fd2 at 100%, message "CI 3bac1a663d59", 19:07 UTC; job passed |
+
+Checked on the account afterwards (2026-12-19): both Workers' latest deployment is the CI build, both smoke tests pass, and production still has both secrets.
+
+What the first run answered:
+- The Cloudflare API tokens (Workers Editor, one per Worker) were enough for a prebuilt deploy, including the queue consumers. No Queues permission was needed.
+- `cf workers types` needed no token or extra setup in CI.
+- Neon was reachable from GitHub's runners, but the cross-tenant job is slow: about 19 minutes. I haven't measured where the time goes yet (my guess is creating and migrating the throwaway databases over the network); look at the job log before trimming it. It doesn't block a release.
 
 ### The staging connector password (2026-12-18)
 
