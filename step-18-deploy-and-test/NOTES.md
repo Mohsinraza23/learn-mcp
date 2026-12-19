@@ -23,7 +23,7 @@ Everything that differs between them is in `environments.ts`. `cloudflare.config
 - **cf's dry runs prove less than they seem.** `cf deploy --dry-run` passes with no secrets at all and shows `(hidden)` even for an empty value, so it can't show that a secret arrived. That's why the real run checks the deployed Worker.
 - **Windows PowerShell 5.1 breaks JSON in arguments.** It strips the double quotes from an argument it passes to a program, and `npx` goes through cmd.exe, which reads characters such as `& | ^ %` in a password as commands. `npm run hyperdrive:create -- <file>` reads the request file and starts cf without a shell.
 - **The root branch of learn-mcp-2 is called "production".** It is not the branch the production Worker uses (`step-18-production`). Check the branch picker says `step-18-…` before copying a string or resetting a password.
-- **A tool's regex is read by every client, not only by JavaScript.** ChatGPT said "We couldn't confirm the connection" after a sign-in that worked. Production's traces for 2026-12-19, 10:24 UTC, show authorize 302, consent 200, token 200, `/mcp` discovery 200, then `tools/list` 200 (matched by request size, since traces don't hold the method), after which ChatGPT cancelled its next request and never called a tool. The connection on 2026-12-18 ended the same way. Seven of the 31 tools had `\p{Cc}` ("control characters") in an input pattern. JavaScript accepts it, Python's `re` fails with `bad escape \p`, and some of ChatGPT's requests come from a Python client. The patterns now write the same characters out (`\x00-\x1f\x7f-\x9f`; old and new agree on every Unicode character), and `test/tools.test.ts` fails if a tool publishes a pattern Python can't read. **This is the likely cause, not a proven one,** until the fixed version is deployed and ChatGPT connects; ChatGPT sends no reason. Next suspect: the size of the tool list (about 78 KB).
+- **A tool's regex is read by every client, not only by JavaScript.** ChatGPT said "We couldn't confirm the connection" after a sign-in that worked. Production's traces for 2026-12-19, 10:24 UTC, show authorize 302, consent 200, token 200, `/mcp` discovery 200, then `tools/list` 200 (matched by request size, since traces don't hold the method), after which ChatGPT cancelled its next request and never called a tool. The connection on 2026-12-18 ended the same way. Seven of the 31 tools had `\p{Cc}` ("control characters") in an input pattern. JavaScript accepts it, Python's `re` fails with `bad escape \p`, and some of ChatGPT's requests come from a Python client. The patterns now write the same characters out (`\x00-\x1f\x7f-\x9f`; old and new agree on every Unicode character), and `test/tools.test.ts` fails if a tool publishes a pattern Python can't read. The fix has been live in production since 2026-12-19 13:14 UTC (commit 2cf2086), **but ChatGPT was not re-tested: time. So this is the likely cause, not a proven one;** ChatGPT sends no reason. Next suspect: the size of the tool list (about 78 KB).
 - **ChatGPT would likely have failed in steps 14 to 17 too.** I never tried it there (those steps' NOTES say why: my ChatGPT plan didn't allow custom MCP servers). But `update_company_playbook` has had the pattern since step 10, so their tool lists carry it as well.
 
 ## CI and releases
@@ -41,9 +41,12 @@ Test companies for `cross-client-test-plan.md` only; no real customer data.
 | A-owner (my own email) | TEST A (test data); renamed on 2026-12-19 from "Mohsin Raza's company" with one `UPDATE organization` on production's D1 (1 row changed, read back) | `y5NbxdrIuPQcXetXfIC54loyRBl3AcAE` | 2026-12-18 19:29 UTC, through claude.ai |
 | B-owner | TEST B (test data); renamed on 2026-12-19 from "TEST B Owner's company" the same way (read back) | `Ezc1VWvoL66rI4a48O6UxwdiCgLc9MDk` | 2026-12-19 10:24 UTC, through ChatGPT |
 
-Coverage (decided 2026-12-19, revised the same day): A-owner runs every row of the plan in claude.ai on Company A, and B-owner runs the core rows (★) in ChatGPT on **Company B**. ChatGPT's first connection (2026-12-18 20:20 UTC) reached A-owner's existing session; B-owner signed up on the next try. A-owner's consent for ChatGPT is still stored, but it isn't used for this run.
+Coverage, as it ended (2026-12-19): claude.ai, as A-owner on Company A, ran part of the plan. ChatGPT was meant to run the core rows (★) as B-owner on **Company B**, and ran none. Its first sign-in (2026-12-18 20:20 UTC) reached A-owner's existing session; B-owner signed up on 2026-12-19. A-owner's consent for ChatGPT is still stored.
 
 **Not run: time:**
+- **ChatGPT.** It has never called a tool here, so there is no `chatgpt.png`. The regex fix is deployed, but I had no time to connect again.
+- **The practice rollback.** The command in `RELEASE.md` passed a dry run only.
+- **The remaining claude.ai rows.** What did run, on 2026-12-18: the orders table (`claude.png`), the sales chart, the order form, a report and its status, a business question, and an order that asked me to confirm twice and was not saved either time. Production's logs show those calls succeeded; except for the orders table, I kept no record of what the screen showed. No write was accepted, and drafts, imports, approvals, policy, settings and member tools were not tried by hand.
 - Claude Desktop (the checklist asks for claude.ai *or* Claude Desktop, and claude.ai covers it).
 - Every A-member row (the member's sign-up, the role refusals in 6.2, the section 3 repeat as a member). Role refusals are covered by the automated `test/roles.test.ts` and `test/scopes.test.ts`, not by hand.
 - The manual cross-tenant rows 6.3 to 6.6, although Company B now exists to run them. Tenant isolation for this release is proven by CI, not in a client: the `staging-tenancy` job (the cross-tenant suite in `test/tenancy`, connecting as the real `stockroom_app` on step-18-staging) passed in run #1 before I approved production, and the same suite runs in the `checks` job on every push. No one checked by hand, in Claude or ChatGPT, that one company can't see another's data.
@@ -54,7 +57,7 @@ Both companies' data are copies of fictional demo companies, made on 2026-12-19,
 
 Remove them after the step is graded with the same commands plus `--remove`.
 
-ChatGPT signed in with its Client ID Metadata Document, `https://chatgpt.com/oauth/client.json`, signing with `private_key_jwt` (on the allowlist), and consented to read, write and admin (plus openid and email). Sign-in works, but ChatGPT **hasn't finished connecting yet**: see the regex under "Things I learned the hard way".
+ChatGPT signed in with its Client ID Metadata Document, `https://chatgpt.com/oauth/client.json`, signing with `private_key_jwt` (on the allowlist), and consented to read, write and admin (plus openid and email). Sign-in worked before the fix, but the connection did not; after the fix it is untested (the regex under "Things I learned the hard way").
 
 claude.ai connected with its Client ID Metadata Document, `https://claude.ai/oauth/mcp-oauth-client-metadata` (on the allowlist), and consented to read, write and admin. Production's `tenants` table is empty, so both companies are on the shared tier.
 
@@ -78,6 +81,10 @@ What the first run answered:
 - `cf workers types` needed no token or extra setup in CI.
 - Neon was reachable from GitHub's runners, but the cross-tenant job is slow: about 19 minutes. I haven't measured where the time goes yet (my guess is creating and migrating the throwaway databases over the network); look at the job log before trimming it. It doesn't block a release.
 
+### Second release (2026-12-19)
+
+Commit 2cf2086, the regex fix. Staging: version eb2003f1-11a2-47be-86e3-b362b4e98b25, 12:44 UTC. Production: version 09a5d7f8-f2aa-4afa-a566-bc2c2b1b0b1b at 100%, 13:14 UTC, after my approval. CI only offers that approval once the checks, the staging smoke test and the cross-tenant suite have passed. `npm run smoke:production` passed afterwards. The release checklist is `RELEASE.md`.
+
 ### The staging connector password (2026-12-18)
 
 The staging cross-tenant job connects as the real `stockroom_app`, so it tests the same grants and limits the Worker runs under (a CI-only role would test a copy of the grants, and the migrations grant to `stockroom_app` by name). I hadn't kept that password, so I reset it on step-18-staging and, in the same sitting, gave the new one to both staging Hyperdrive configs with `npm run hyperdrive:create -- <file> --edit <id>` (same IDs, so nothing else changed) and to GitHub's `STAGING_TEST_CONNECTOR_URL`. Both configs then showed a new change time (main 16:20, enterprise 16:23 UTC). The first try missed the main config: always check `cf hyperdrive list` after an edit. If the password is lost again, repeat the reset; nobody needs to keep it.
@@ -85,6 +92,10 @@ The staging cross-tenant job connects as the real `stockroom_app`, so it tests t
 ### Evals in CI
 
 The release is gated by `npm run evals -- --check`, which proves offline that the 30 eval prompts still fit the tools. Step 18's README asks for the step 17 eval script to run against staging through the Claude API, blocking the release if the pass rate drops. That needs an Anthropic API key, and Stockroom doesn't have one, so there is no pass-rate gate yet. When there is a key (scoped to an eval workspace, stored as a CI secret), add a job after `smoke-staging` that runs `npm run evals` against staging, and make `deploy-production` need it.
+
+## Custom domain
+
+None. Stockroom doesn't own one yet, so production stays on workers.dev. The place for it is in `cloudflare.config.ts`, commented out. Moving later changes the `/mcp` URL and the token audience, so every client must reconnect.
 
 ## Setup log
 
@@ -117,7 +128,7 @@ Live at https://learn-mcp-step-18-staging.mohsinrazaai90.workers.dev/mcp
 
 Every name above is staging's own: nothing is shared with steps 14 to 17 or with production.
 
-### Production (in progress)
+### Production (done 2026-12-17)
 
 Done on 2026-12-17: D1 `learn-mcp-step-18-auth` (`dfa2bccc-3dc8-49c9-9165-778918a686df`, APAC) pinned and migrated; `stockroom_enterprise` created; 16 migrations on both databases (tenants check: 0 companies); `stockroom_app` primed; KV `learn-mcp-step-18-settings` (`ce1acf53abcc48a5ae2d47a719c493b8`) pinned; the four queues created, dead-letter queues first; `hyperdrive-production-main.json` and `-enterprise.json` written with the placeholder. Then I reset `stockroom_app`'s password on step-18-production and created Hyperdrive `learn-mcp-step-18-db` (`75957a29…`) and `learn-mcp-step-18-enterprise-db` (`78afb773…`), caching off, with the placeholder back in both files afterwards (count-checked). IDs pinned: 8 of 10 Hyperdrive configs. `npm run build:production` passes, and its output names only production's resources and has the hourly cron. Then I ran `npm run secrets:production` (the first deploy). Its own check passed: both secrets listed, `/mcp` answered 401. That finishes steps 1 to 10 below; the check in step 11 is the next section.
 
@@ -166,3 +177,22 @@ Staging and production each have their own Worker, D1, KV, two Hyperdrive config
 | Cron triggers | 3 | 3 | 4 | 5 (to confirm in Cloudflare's limits page) |
 
 Steps 19 and 20 will need Hyperdrive configs of their own, which goes past 10: plan for it before then.
+
+## Known limits
+
+- **ChatGPT is unproven:** the likely fix is live, but nobody has connected since.
+- **The rollback is unpractised,** and releases go to 100% at once: no gradual rollout yet.
+- **No eval pass rate in CI:** no Anthropic API key, so only the offline check runs.
+- **Tenant isolation is proven by the automated suite only,** not by hand in a client.
+- **Not looked into:** one Postgres connection from production failed (2026-12-19 10:15 UTC), and two requests from Claude stayed open for 90 to 100 seconds before it cancelled them (10:24 and 10:29 UTC).
+- **Test data is still in production:** remove both demo copies after grading (commands above).
+
+## Practice questions
+
+Practice: (my answers here, such as 1 B, 2 D, 3 A, …, written before opening the answers)
+
+## Reflection
+
+1. What I learned: separate staging and production, a CI pipeline that deploys only after tests pass, and that each AI client must be tested on its own.
+2. What was hard: Windows and cf issues and a regex ChatGPT couldn't read. I found it from the server logs and fixed it.
+3. What I will learn next: generative UI dashboards (step 19).
