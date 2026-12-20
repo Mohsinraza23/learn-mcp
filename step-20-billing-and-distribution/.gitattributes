@@ -1,0 +1,2 @@
+# The check runs in bash, which refuses Windows line endings.
+*.sh text eol=lf
