@@ -1,0 +1,8 @@
+# Build output of scripts/build-widgets.ts (npm run build:widgets).
+src/widgets/html.generated.ts
+# Build output of scripts/build-skills.ts (npm run build:skills).
+src/skills/files.generated.ts
+
+# Hyperdrive requests, which hold a database password while you use them
+# (docs/cloudflare-cli-with-your-agent.md). One file per config.
+hyperdrive*.json

@@ -1,0 +1,92 @@
+// Runs once, in Node, before any test file, and its returned function runs
+// once after them all. It owns the run's Neon database on the dev branch (the
+// HYPERDRIVE binding in tests). It creates it empty, applies every migration
+// in db/migrations (the same runner `npm run db:migrate:*` uses, so the tests
+// prove the migrations work on an empty database), and drops it at the end.
+// (Step 20's second, enterprise database went with that tier.)
+import { newClient } from "../src/db.ts";
+import { describeTarget, readDatabaseUrl } from "../scripts/env.ts";
+import { readMigrationFiles } from "../scripts/migration-files.ts";
+import { migrate } from "../scripts/migrator.ts";
+import { isLeftoverTestDatabase, isTestDatabaseName, withDatabase } from "./test-database.ts";
+
+export default async function setup(): Promise<() => Promise<void>> {
+  const devUrl = readDatabaseUrl("DEV_DATABASE_URL");
+  const name = process.env.LEARN_MCP_TEST_DATABASE;
+  if (!name || !isTestDatabaseName(name)) throw new Error("vitest.config.ts did not pick a valid test database name.");
+  const names = [name];
+  requireConnectorOnDevBranch(devUrl);
+
+  // An admin connection to the dev branch's own database, used only to create
+  // and drop test databases. Names are checked by isTestDatabaseName() before
+  // they go into SQL, and quoted.
+  const admin = newClient(devUrl.toString(), "creating the test databases");
+  await admin.connect();
+  try {
+    await dropLeftovers(admin);
+    for (const each of names) await admin.query(`CREATE DATABASE "${each}"`);
+  } finally {
+    await admin.end();
+  }
+
+  const files = await readMigrationFiles();
+  for (const each of names) {
+    console.log(`Test database: ${describeTarget(new URL(withDatabase(devUrl, each)))}`);
+    const client = newClient(withDatabase(devUrl, each), "migrating a test database", { queryTimeoutMs: 0 });
+    await client.connect();
+    try {
+      const { applied } = await migrate(client, files);
+      console.log(`Applied ${applied.length} migration(s) to ${each}.`);
+    } finally {
+      await client.end();
+    }
+  }
+
+  return async () => {
+    const dropper = newClient(devUrl.toString(), "dropping the test databases");
+    await dropper.connect();
+    try {
+      for (const each of names) {
+        await dropper.query(`DROP DATABASE IF EXISTS "${each}"`).catch((error: unknown) => {
+          // Not worth failing a finished run over: the next run drops it.
+          console.warn(`Could not drop test database ${each}; the next test run will drop it.`, error);
+        });
+      }
+    } finally {
+      await dropper.end();
+    }
+  };
+}
+
+// Databases left behind by runs that crashed more than an hour ago.
+async function dropLeftovers(admin: ReturnType<typeof newClient>): Promise<void> {
+  const { rows } = await admin.query<{ datname: string }>("SELECT datname FROM pg_database WHERE datname LIKE 'test\\_%'");
+  for (const { datname } of rows) {
+    if (!isTestDatabaseName(datname) || !isLeftoverTestDatabase(datname)) continue;
+    await admin.query(`DROP DATABASE IF EXISTS "${datname}"`).catch((error: unknown) => {
+      console.warn(`Could not drop leftover test database ${datname}.`, error);
+    });
+  }
+}
+
+// No second guard here for production: readDatabaseUrl refuses a
+// DEV_DATABASE_URL that reaches the same branch as PRODUCTION_DATABASE_URL
+// (scripts/env.ts), so tests never create databases on the deployed branch by
+// mistake.
+
+// The connector string must be for the same branch as DEV_DATABASE_URL: the
+// test database is created there, and the Worker under test connects to it as
+// stockroom_app. A string from any other branch is refused.
+function requireConnectorOnDevBranch(devUrl: URL): void {
+  const connector = readDatabaseUrl("CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE");
+  if (connector.hostname !== devUrl.hostname) {
+    throw new Error(
+      "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .env is not for the dev branch (its host differs from DEV_DATABASE_URL's). Copy the dev branch's stockroom_app direct connection string into it.",
+    );
+  }
+  if (decodeURIComponent(connector.username) !== "stockroom_app") {
+    throw new Error(
+      "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in .env must sign in as stockroom_app, the connector role, not as the owner.",
+    );
+  }
+}

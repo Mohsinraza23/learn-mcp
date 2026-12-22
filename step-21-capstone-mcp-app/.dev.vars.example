@@ -1,0 +1,7 @@
+# Local values for `npm run dev`. Copy this file to .dev.vars (git-ignored)
+# and replace each replace-with value with 32 random bytes, for example the
+# output of: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# Deployed environments get their own values: npm run secrets:<staging|production>.
+BETTER_AUTH_URL=http://localhost:8787
+BETTER_AUTH_SECRET=replace-with-32-random-bytes
+CONFIRMATION_KEY=replace-with-32-random-bytes
