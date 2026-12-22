@@ -117,3 +117,29 @@ Written with the client, in their words, before they try it. Each is run by them
 | AT5 | *to fill* (for example about their data staying private) | *to fill* | to be tested with the client | | |
 
 **Sign-off:** *to fill: their name, the date, and "accepted" or what is left.*
+
+
+## Client interview (filled in)
+
+Interview with: Ahmed Bhai, a family member playing a general-store owner, Karachi
+Date: 22 December 2026
+
+### Discovery
+1. How do you keep track of stock? → Mostly in a register. New stock gets written down, but not every item is kept up to date, and some is guesswork.
+2. When do you find out something is running out? → When a customer asks and the shelf is empty. Oil, sugar and biscuits run out suddenly.
+3. How do you order from suppliers, and what's hard about it? → By WhatsApp or phone. Hard to remember how much of each item is needed, so sometimes too much is ordered and sometimes something important is missed.
+4. How much time does it take each day? → Half an hour to an hour. On busy days the stock count gets skipped.
+5. What would you pay per month if this worked in a chat? → Rs 500 to 1,000 a month if I can ask on my phone what is running low and get a supplier list. It must be simple.
+
+### Demo feedback
+"This is very useful. If I just ask 'What's running low?' and it tells me what to order, it saves me a lot of time. But the stock information must be correct, or I lose money."
+
+### Acceptance tests (in the client's words, tried in ChatGPT as Cedar)
+1. "Bhai mujhe batao dukaan mein kya kya khatam hone wala hai?" → Passed: the low-stock list appeared.
+2. "Mere paas cheeni kitni baqi hai?" → Passed: sugar's current stock was shown.
+3. "Mujhe supplier ko dene ke liye order ki list bana do." → Passed: a list of items and quantities to order was made.
+4. "Coca-Cola ka stock 2 carton aur add kar do." → Failed: ChatGPT did not reach the tool, and Coca-Cola is not in the sample catalog.
+5. "Pichle hafte kitna oil aur cooking ghee bika tha?" → Failed: the app tracks stock, not sales, so it has no sales report.
+
+### Client's final comment
+"If the system really works and I don't have to keep writing in the register, I'll pay Rs 500 a month. But first let me use it free for a few days, then we'll talk about money."

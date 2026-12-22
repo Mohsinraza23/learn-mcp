@@ -20,6 +20,8 @@ Stockroom Inventory is Stockroom's second product: an AI-native inventory and pu
 - 2026-12-21: first deploys done by hand with `npm run secrets:staging` and `npm run secrets:production`. GitHub environments `step-21-staging` and `step-21-production` (required reviewer), repository secret `STEP21_CLOUDFLARE_API_TOKEN` and the two staging test secrets set. `npm run smoke:staging` and `npm run smoke:production` both pass: `/mcp` answers 401 without a token and the metadata names each Worker's own origin.
 - 2026-12-21: `scripts/seed-sample.ts` written (section 13) and tested on dev: dry run changes nothing, the first run added 3 suppliers, 10 products and 20 movements, a second run added nothing. Test companies `sample-check-harbor` and `sample-check-cedar` stay in `inventory_dev`. A first try reached `neondb` instead of `inventory_dev` and failed inside its transaction, so nothing changed there; the script now picks the environment's own database like `migrate.ts`.
 - 2026-12-21: production seeded, dry run first. Company A (`uRxhGkwAOWAUzjNR4SnP0xtjoH5THgK8`, signed up in claude.ai with my main email) has **harbor**: USD, 10 products, 5 low, `ENV-DL` out of stock. Company B (`NBy8HXDdkellxkWa8W9KGUpP0AjSS1ne`, signed up in ChatGPT with my second email) has **cedar**: PKR, 10 products, 4 low, `SUGAR-1KG` out of stock. Read back from `stock_levels`: only these two companies hold stock on production. Both are still named "Mohsin Raza's company" in D1.
+- 2026-12-22: first CI release, [run #1](https://github.com/Mohsinraza23/learn-mcp/actions/runs/51061991323) on commit `1512505`: all six jobs passed and production was deployed after my approval.
+- 2026-12-22: client interview, demo and five acceptance tests (CLIENT.md): 3 passed, 2 failed (section 9, `verification/oracle.md`).
 - 2026-12-21: `stockroom_app` passwords reset in the Neon console on `step-21-staging` and `step-21-production`. **Still to do:** the dev reset on `step-08-dev` (the exposed password), then update `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` here and in every earlier step's `.env` that uses it.
 
 ## 1. The client's need, in one paragraph
@@ -171,6 +173,10 @@ Second Cloudflare account (`3f9792725e3d023fc40a7d7e94cc3f5b`): D1 **10/10**, Hy
 - **Covers costs:** the first Starter customer pays the whole ~$25 floor; every customer after that is mostly margin.
 - **Value, not cost, sets it:** one avoided stock-out of a fast seller, or one purchase order that isn't stuck for a week waiting for a manager, is worth more than a month's fee to a small distributor. The price is below a part-time clerk's day.
 - **Not per call:** small shops want a fixed bill. Usage limits stay as a protection (step 20's pattern), not as the price.
+- **Client feedback (2026-12-22, a family member playing a general-store owner):** "Rs 500 to 1,000 a month" if they can ask on a phone what is running low and get a supplier list. After trying it: "I'll pay Rs 500 a month. But first let me use it free for a few days."
+  - That is a small fraction of the $39 Starter price, so **$39 doesn't fit a shop this size**; it still has to be tested on a larger distributor.
+  - Rs 500 to 1,000 doesn't cover the ~$25 floor from one shop. It works only with many small shops sharing the floor, or while the free plans are enough.
+  - They want a **free trial first**. Its length, and whether to add a small-shop plan in rupees, are still to decide.
 - Billing isn't built in this product (left out in section 6): invoices are sent by hand for the first customers.
 
 ## 9. Known limits
@@ -182,6 +188,8 @@ Second Cloudflare account (`3f9792725e3d023fc40a7d7e94cc3f5b`): D1 **10/10**, Hy
 - A manager may approve an order they submitted themselves (small companies often have one manager). Separation of duties is a setting to add later.
 - The server doesn't contact suppliers: "sent" means approved for ordering. The manager places the order and tells the supplier about a cancellation.
 - Not yet rebuilt from step 20 (section 10): the confirm, observability and lifecycle suites. Injection was rebuilt in instruction 7 (`test/injection.test.ts`); cross-tenant, roles, two-users, user state and audit are covered by the suites in section 11.
+- **No sales report** (client acceptance test 5, failed 2026-12-22: "How much oil and cooking ghee sold last week?"). Sales are recorded as stock movements with a date, but no tool adds them up by item and period. A read-only tool over `stock_movements` would answer it; not built yet. It would only count sales the shop records in the app.
+- **Adding stock can fail in ChatGPT, and an unknown product can't receive stock** (client acceptance test 4, failed 2026-12-22: "Add 2 more cartons of Coca-Cola"). Two separate problems: ChatGPT didn't reach the tool (cause not found yet), and Coca-Cola isn't in the sample catalog, so it would have been refused anyway. Until fixed: a manager adds the product first (`upsert_product`), then the stock is recorded against its SKU (`record_stock_movement`).
 - Company names come from sign-up ("<name>'s company") until the owner renames them; the two production test companies are still named that way.
 
 **Fallbacks** (what still works when something doesn't):
@@ -350,3 +358,7 @@ Demo video link: *to add after recording.*
 
 *To write myself after reading "Sell the work, not the software" and the three pages after it: which service I would sell first, to whom, and at what price per result.*
 
+## Reflection
+1. What I learned: turning a client brief into the simplest design, with only the extras the client needs.
+2. What was hard: free-plan limits and many hand steps; I kept each environment separate and recorded every limit.
+3. What I will learn next: improving the app from real client feedback, starting with a sales report.

@@ -1,16 +1,29 @@
-# Verification: Stockroom Inventory (step 21), 2026-12-22, commit *to fill: the commit you tag `step-21-done`*
+# Verification: Stockroom Inventory (step 21), 2026-12-22, commit `1512505`
 
-**Draft.** Levels 1 and 2 are filled in from runs on 2026-12-21 and 2026-12-22, before step 21 was committed, so the commit and the CI run links are still to fill. Level 3 has the first manual screenshots; the agent-driven browser run on staging is still to do. Level 4's oracle cases are left blank for me to choose from the client's acceptance tests (CLIENT.md) and work out myself, without the server's code.
+**Draft.** Levels 1 and 2 passed in CI on `1512505`, the commit now on staging and production. Level 3 has manual screenshots only; the agent-driven browser run on staging is still to do. Level 4 has the client's five acceptance tests (3 passed, 2 failed), with the exact figures still to check. If `step-21-done` goes on a later commit, update the commit and the CI run here.
 
 The four levels follow [docs/agentic-app-verification.md](../docs/agentic-app-verification.md).
 
 | Level | What ran | Result | Evidence |
 | --- | --- | --- | --- |
-| 1. Source code | `npm run typecheck` (server, tests, widgets), `bash scripts/check-architecture.sh` (5 rules), my review of the diff | pass: 0 type errors, 5 rules, 0 broken | local runs 2026-12-21; CI run *to link* |
-| 2. Automated tests | Worker suite in the Workers runtime: inventory, approval Workflow, cross-tenant, injection, scopes, auth, security, limits, company tools, db, migrator; widget tests | 110 of 110 Worker tests, then injection 4 of 4 added; widget tests 12 of 12 | local runs 2026-12-21; CI run *to link*; the staging tenancy job *to link* |
+| 1. Source code | `npm run typecheck` (server, tests, widgets), `bash scripts/check-architecture.sh` (5 rules); my own review of the diff is **not done yet** | pass: 0 type errors, 5 rules, 0 broken | [CI run #1](https://github.com/Mohsinraza23/learn-mcp/actions/runs/51061991323), job `checks` |
+| 2. Automated tests | Worker suite in the Workers runtime: inventory, approval Workflow, cross-tenant, injection, scopes, auth, security, limits, company tools, db, migrator; widget tests | pass in CI; locally 110 of 110 Worker tests before injection (4 of 4) was added, widget tests 12 of 12 | [CI run #1](https://github.com/Mohsinraza23/learn-mcp/actions/runs/51061991323), jobs `checks` and `staging-tenancy` |
 | 2. Eval set | `evals/prompts.md`, 25 prompts with the expected tool and screen | 3 of 25 run per client, 3 of 3 as expected; 22 not run (time) | NOTES.md section 14 |
 | 3. Browser | so far: manual screenshots in claude.ai (company A) and ChatGPT (company B) on production. To do: agent-driven run on staging | 6 screens shown as expected; ChatGPT showed only company B's data | `claude.png`, `claude-2.png`, `claude-3.png`, `chatgpt.png`, `chatgpt-2.png`, `chatgpt-3.png` |
-| 4. Domain | *to fill: number of oracle cases* oracle cases from the client's acceptance tests, match rule decided before running | *to fill* | `verification/oracle.md` |
+| 4. Domain | the client's 5 acceptance tests, in ChatGPT on production as company B | **3 of 5 pass, 2 fail**; exact figures not checked yet | `verification/oracle.md`, CLIENT.md |
+
+## The release: CI run #1
+
+[Run #1](https://github.com/Mohsinraza23/learn-mcp/actions/runs/51061991323), commit `1512505` on `main`, 2026-12-22, 17 min 17 s, screenshot `ci.png`. Every job passed:
+
+| Job | What it did | Result |
+| --- | --- | --- |
+| `checks` | architecture, typecheck, widget tests, all Worker tests on a throwaway Postgres | pass |
+| `build` | staging and production from one commit, same code bundle | pass |
+| `deploy-staging` | deployed the staging build | pass |
+| `smoke-staging` | `/mcp` refuses unsigned calls; metadata names staging | pass |
+| `staging-tenancy` | cross-tenant and injection suites on the `step-21-staging` Neon branch | pass |
+| `deploy-production` | after my approval: deployed the production build, smoke-tested it | pass |
 
 ## Level 1: source code
 
@@ -21,7 +34,7 @@ The four levels follow [docs/agentic-app-verification.md](../docs/agentic-app-ve
   3. Durable Object names come only from `tenantObjectName`;
   4. no tool input takes an organization or user ID;
   5. only `src/env.ts` reads secrets.
-- **Review:** I read the diff of the data model (`db/migrations/0003_inventory.sql`), the tools' role checks and the Workflow's authority re-check myself. *To fill: anything I changed after reading.*
+- **Review: not done yet.** I haven't reviewed the diff myself. To read first: the data model (`db/migrations/0003_inventory.sql`), the tools' role checks (`src/inventory/tools.ts`) and the Workflow's authority re-check (`src/inventory/approval.ts`).
 
 ## Level 2: automated tests
 
@@ -56,15 +69,17 @@ CI (`.github/workflows/step-21-ci.yml`) runs all of these on every push against 
 
 ## Level 4: domain verification (the business oracle)
 
-The cases, the answers and the match rule are in [`verification/oracle.md`](verification/oracle.md), chosen and worked out by me from the client's acceptance tests, not from the server's code. Each case is compared twice: with the tool's structured result over MCP and with what the browser showed.
+The five cases are the client's acceptance tests, run in ChatGPT on production as company B (Cedar). Details are in [`verification/oracle.md`](verification/oracle.md).
 
-**Match rule** (decided before running): *to fill, for example: quantities exact; money exact to the cent in the company's currency; lists in the same order.*
-
-| Result | Count |
+| Case | Result |
 | --- | --- |
-| Cases | *to fill* |
-| Match (tool and screen) | *to fill* |
-| Mismatch | *to fill* |
+| O1. What is about to run out? | pass |
+| O2. How much sugar is left? | pass |
+| O3. Make an order list for the supplier | pass |
+| O4. Add 2 cartons of Coca-Cola | **fail**: ChatGPT did not reach the tool, and the product isn't in the sample catalog |
+| O5. How much oil and ghee sold last week? | **fail**: no sales report |
+
+A pass means the client got the right kind of answer. The figures weren't written down, so comparing them with answers I work out myself, under a match rule set beforehand, is still to do.
 
 ## What failed and what I changed
 
@@ -74,13 +89,16 @@ Found while building, before this verification:
 - The smoke script still checked step 20's billing pages. Fixed.
 - The first run of the seed script reached the wrong database (`neondb`) and failed inside its transaction, changing nothing. Fixed to use each environment's own database.
 
-From levels 3 and 4: *to fill after the runs. No code is changed until I have read the mismatches.*
+From level 4: O4 and O5 failed. **Nothing has been changed for them yet**; both are known limits in NOTES.md section 9.
 
 ## What this does not prove
 
+- **No human review of the code yet:** level 1 rests on the typecheck and the architecture check only.
 - **22 of 25 eval prompts haven't been run** in any client, including every write with its confirmation, the staff refusals as a real staff member, and the cross-company prompt.
 - **Claude Desktop** hasn't been tried; neither has ChatGPT at level 3 by an agent.
 - **Real volumes:** tested with 10 products per company, not thousands of products or years of movements.
 - **Time:** the Workflow's reminders and late deliveries are tested with forced timeouts and a moved date, not by waiting real days on staging.
-- **Real clients:** the acceptance tests haven't been run with the client yet (CLIENT.md).
+- **A real client:** the tests were run with a family member playing a store owner, on sample data, not a real shop on its own stock.
+- **Exact figures:** O1 to O3 passed on the kind of answer; the numbers haven't been compared with an independent answer. No money total, ranking, empty result or cross-tenant request is among the oracle cases.
+- **Why ChatGPT didn't reach the tool in O4** is not known.
 - **One timing-dependent flake** was seen once in the approval tests' setup and not since; its cause is unknown.
