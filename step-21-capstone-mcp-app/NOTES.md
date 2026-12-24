@@ -352,13 +352,20 @@ Two browser windows side by side: claude.ai signed in to company A (Harbor, mana
 
 Before recording: reset the demo companies' orders by seeding two fresh sample companies if earlier runs left orders behind, and close every other tab.
 
-Demo video link: *to add after recording.*
-
 ## 18. Required reading: what I would sell first
 
-*To write myself after reading "Sell the work, not the software" and the three pages after it: which service I would sell first, to whom, and at what price per result.*
+I would sell the work, not the software: a daily "what to reorder" service for small general stores in Karachi, starting with shops like the one in my client interview. Each morning the owner asks in WhatsApp-style chat what is running low and gets a checked reorder list ready for the supplier, so they stop missing stock and over-ordering. I would charge per result: Rs 50 per reorder list the owner accepts, capped at Rs 500 a month, with the first two weeks free so the owner can see the lists are right before paying.
+
+## Defence video
+
+https://drive.google.com/file/d/1zDlZHRtCmKysKIR-hVRb7NxjzSIKCatX/view?usp=sharing
+
+## Demo video
+
+https://drive.google.com/file/d/1Ogur-ZgPaM-9FBzwRW2ooejP7kdBmaK1/view?usp=sharing
 
 ## Reflection
-1. What I learned: turning a client brief into the simplest design, with only the extras the client needs.
-2. What was hard: free-plan limits and many hand steps; I kept each environment separate and recorded every limit.
-3. What I will learn next: improving the app from real client feedback, starting with a sales report.
+
+1. What I learned: how to turn a client brief into the simplest design, keeping only the extras the client really needs, and why every company's data has to stay apart.
+2. What was hard: free-plan limits and many hand steps (Neon branches, Hyperdrive, secrets). I kept each environment separate, wrote every limit down, and tested with a real client conversation.
+3. What I will learn next: improving the app from client feedback, starting with a sales report and adding more products from the client's own shop.

@@ -197,9 +197,9 @@ You need a company with data. Sign up on the deployed server first, then copy th
 - `claude.png`: Claude answering "What's new in my company?" with both events, and offering the chart or the report.
 - No `chatgpt.png` (see Known limits).
 
-## Project defence
+## Defence video
 
-Defence video: to be linked
+https://drive.google.com/file/d/1ms6O0KlUGHTthxPfHr2jXutC9-X7Ha25/view?usp=sharing
 
 ## Reflection
 1. What I learned: events let the server tell clients about business changes; the transactional outbox saves each event with its order, so a rolled-back order never announces itself and a lost send is retried.

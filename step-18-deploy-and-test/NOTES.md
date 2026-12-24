@@ -191,6 +191,10 @@ Steps 19 and 20 will need Hyperdrive configs of their own, which goes past 10: p
 
 Practice: (my answers here, such as 1 B, 2 D, 3 A, …, written before opening the answers)
 
+## Defence video
+
+https://drive.google.com/file/d/1gqq7hSvQlIJnNjdIt6fuPuKYVsOm-k5z/view?usp=sharing
+
 ## Reflection
 
 1. What I learned: separate staging and production, a CI pipeline that deploys only after tests pass, and that each AI client must be tested on its own.

@@ -86,3 +86,9 @@ Test prompt: `Use the greet tool from the Learn MCP Step 01 connector to greet A
 - Chose the maintained @cloudflare/vitest-plugin instead of the deprecated @cloudflare/vitest-pool-workers.
 - Fixed the test by sending a Host header, instead of loosening the server's Host checks.
 - Approved redeploying after the review so the live server matches the tagged code.
+
+## Reflection
+
+1. What I learned: how a remote MCP server on Cloudflare Workers exposes tools to Claude.
+2. What was hard: the compatibility date and test setup; I read the errors and fixed them one by one.
+3. What I will learn next: designing good tools (step 2).

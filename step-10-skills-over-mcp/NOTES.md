@@ -71,7 +71,7 @@ All pass, run in batches on the `step-08-dev` branch (each run in its own throwa
 
 ## Defence video
 
-Defence video: to be recorded and linked before the deadline.
+https://drive.google.com/file/d/1yBXlgGKKQqQcW995Q0ovLm1RFzdPx5VA/view?usp=sharing
 
 ## Known limits
 

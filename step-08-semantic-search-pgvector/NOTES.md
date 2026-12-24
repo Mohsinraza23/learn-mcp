@@ -4,7 +4,9 @@ Live `/mcp` URL: https://learn-mcp-step-08.mr934586.workers.dev/mcp
 
 **Done when:** the deployed server answers a policy question with a cited document and line and abstains on an off-topic question, for a user of each company in Claude; each company only ever sees its own rules; the retrieval question set passes in CI; and the defence video and reflection are added.
 
-Defence video: to be recorded and linked before the deadline
+## Defence video
+
+https://drive.google.com/file/d/1t1CcmCPtGtpe1ctzuk0D04kNzHRSmQSU/view?usp=sharing
 
 ## Test companies on the deployed server
 
